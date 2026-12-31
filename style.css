@@ -1,0 +1,469 @@
+:root {
+  color-scheme: light;
+  --ink: #1d2b53;
+  --muted: #5a6480;
+  --desk: #eef1f6;
+  --paper: #fff;
+  font-family: system-ui, sans-serif;
+  color: var(--ink);
+  background: var(--desk);
+}
+
+body {
+  margin: 0;
+}
+
+.app {
+  box-sizing: border-box;
+  min-height: 100dvh;
+  max-width: 54rem;
+  margin: 0 auto;
+  padding: 1rem 1rem 4rem;
+}
+
+button,
+input {
+  font: inherit;
+}
+
+/* Bağlantı gibi görünen ikincil düğme. */
+.plain {
+  padding: 0.5rem;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  cursor: pointer;
+}
+
+.lang {
+  display: block;
+  margin-left: auto;
+  color: var(--muted);
+}
+
+h1 {
+  margin: 1.5rem 0 0.5rem;
+  font-size: clamp(1.6rem, 5vw, 2.4rem);
+  line-height: 1.15;
+  text-wrap: balance;
+}
+
+p {
+  margin: 0.25rem 0;
+  color: var(--muted);
+}
+
+.picker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 1.5rem 0;
+  color: var(--muted);
+}
+
+.button {
+  box-sizing: border-box;
+  padding: 0.75rem 1.25rem;
+  border: 2px solid var(--ink);
+  border-radius: 0.5rem;
+  background: var(--ink);
+  color: #fff;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.button.second {
+  background: none;
+  color: var(--ink);
+}
+
+button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* Dosya girişi görünmez ama klavyeyle ulaşılabilir kalır. */
+label > input[type='file'] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+label:focus-within:has(input[type='file']),
+button:focus-visible,
+input:focus-visible {
+  outline: 3px solid #f2a900;
+  outline-offset: 2px;
+}
+
+[role='status'] strong,
+.file {
+  overflow-wrap: anywhere;
+}
+
+.warn {
+  color: #a01818;
+  font-weight: 600;
+}
+
+.card {
+  margin: 1rem 0;
+  padding: 1rem 1.25rem 1.25rem;
+  border-radius: 0.75rem;
+  background: var(--paper);
+}
+
+h2,
+h3,
+h4 {
+  margin: 0 0 0.5rem;
+  font-size: 1.1rem;
+}
+
+h3 {
+  margin-top: 1.5rem;
+}
+
+h4 {
+  margin-top: 1rem;
+  font-size: 0.95rem;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  margin-top: 1rem;
+}
+
+progress {
+  appearance: none;
+  display: block;
+  width: 100%;
+  height: 0.5rem;
+  margin: 0.5rem 0;
+  border: 0;
+  border-radius: 1rem;
+  overflow: hidden;
+  background: #d5dbe8;
+}
+
+progress::-webkit-progress-bar {
+  background: #d5dbe8;
+}
+
+progress::-webkit-progress-value {
+  background: var(--ink);
+}
+
+progress::-moz-progress-bar {
+  background: var(--ink);
+}
+
+.settings {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+  gap: 1rem 2rem;
+  margin-top: 1rem;
+}
+
+.settings > label {
+  display: grid;
+  gap: 0.4rem;
+}
+
+.settings input[type='range'] {
+  width: 100%;
+  margin: 0;
+  accent-color: var(--ink);
+}
+
+fieldset {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.25rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+legend {
+  margin-bottom: 0.4rem;
+  padding: 0;
+}
+
+.ink {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 2rem;
+  cursor: pointer;
+}
+
+.ink input {
+  margin: 0;
+  accent-color: var(--ink);
+}
+
+.ink span {
+  width: 1.1rem;
+  height: 1.1rem;
+  border-radius: 50%;
+}
+
+.tabs {
+  position: sticky;
+  top: 0.5rem;
+  z-index: 1;
+  display: flex;
+  width: fit-content;
+  margin: 1.5rem auto 0;
+  padding: 0.25rem;
+  border-radius: 2rem;
+  background: var(--paper);
+  box-shadow: 0 1px 6px rgb(29 43 83 / 25%);
+}
+
+.tabs button {
+  padding: 0.5rem 1.1rem;
+  border: 0;
+  border-radius: 2rem;
+  background: none;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.tabs button[aria-pressed='true'] {
+  background: var(--ink);
+  color: #fff;
+}
+
+main {
+  display: grid;
+  gap: 1rem;
+  margin-top: 1rem;
+}
+
+.page {
+  position: relative;
+  background: #fff;
+  box-shadow: 0 1px 4px rgb(29 43 83 / 18%);
+}
+
+.page > * {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+/* Sayfanın beyaz zemini alttaki tuvalde; el yazısı üstte saydam durur. */
+.page rect {
+  fill: rgb(200 30 30 / 25%);
+  stroke: #c81e1e;
+  stroke-width: 0.6;
+}
+
+.symbols {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(3.25rem, 1fr));
+  gap: 0.4rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.symbols li {
+  display: grid;
+  justify-items: center;
+}
+
+.symbols button {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  padding: 0.45rem 0;
+  border: 2px solid transparent;
+  border-radius: 0.4rem;
+  background: var(--desk);
+  color: #8a93a8;
+  cursor: pointer;
+}
+
+.symbols button.own {
+  background: #dfe6f5;
+  color: var(--ink);
+}
+
+.symbols button[aria-current='true'] {
+  border-color: var(--ink);
+}
+
+.symbols svg,
+.symbols span {
+  width: 2.2rem;
+  height: 2.2rem;
+  font-size: 1.5rem;
+  line-height: 2.2rem;
+  text-align: center;
+}
+
+path {
+  fill: currentcolor;
+}
+
+.symbols small {
+  color: var(--muted);
+}
+
+/* ─── Çizim ekranı ─── */
+
+.draw {
+  box-sizing: border-box;
+  width: min(44rem, 100vw);
+  max-width: none;
+  height: min(60rem, 100dvh);
+  max-height: none;
+  padding: 1rem 1.25rem 2rem;
+  border: 0;
+  border-radius: 0.75rem;
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.draw::backdrop {
+  background: rgb(29 43 83 / 55%);
+}
+
+.draw-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.draw-head h2 {
+  margin: 0;
+}
+
+.finished {
+  margin: 2rem 0;
+  color: var(--ink);
+  font-size: 1.1rem;
+  font-weight: 600;
+}
+
+.desk {
+  display: grid;
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+}
+
+.target {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+.reference {
+  flex: none;
+  width: 4rem;
+  height: 4rem;
+  font: 3.2rem/4rem 'Latin Modern Roman', 'Times New Roman', serif;
+  text-align: center;
+}
+
+.pad {
+  justify-self: center;
+  width: min(100%, 30rem, 52dvh);
+  border: 2px solid var(--ink);
+  border-radius: 0.6rem;
+  background: #fff;
+  touch-action: none;
+  user-select: none;
+  cursor: crosshair;
+}
+
+.pad line {
+  stroke: #cfd6e6;
+  stroke-width: 0.5;
+}
+
+.pad line.dashed {
+  stroke-dasharray: 3 3;
+}
+
+.pad line.base {
+  stroke: #8d9bbd;
+  stroke-width: 1.2;
+}
+
+.tools {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.5rem;
+}
+
+.tools button {
+  padding: 0.65rem 0.9rem;
+  border: 2px solid #cfd6e6;
+  border-radius: 0.5rem;
+  background: none;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.tools .button {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: #fff;
+}
+
+.samples {
+  display: flex;
+  justify-content: center;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.samples li {
+  position: relative;
+}
+
+.samples svg {
+  width: 3.2rem;
+  height: 3.2rem;
+  border-radius: 0.4rem;
+  background: #dfe6f5;
+}
+
+.samples button {
+  position: absolute;
+  top: -0.6rem;
+  right: -0.6rem;
+  width: 1.7rem;
+  height: 1.7rem;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--ink);
+  color: #fff;
+  line-height: 1;
+  cursor: pointer;
+}
+
+@media (max-width: 40rem) {
+  .draw {
+    height: 100dvh;
+    margin: 0;
+    border-radius: 0;
+  }
+}
