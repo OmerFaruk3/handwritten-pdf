@@ -1,6 +1,6 @@
 # PDF'i kendi el yazına çeviren site: plan
 
-Son güncelleme: 31 Aralık 2026. Durum: A0 bitti, sırada A1.
+Son güncelleme: 31 Aralık 2026. Durum: A0 ve A1 bitti, sırada A2.
 
 ## Hedef
 
@@ -52,11 +52,13 @@ Kâğıt şablonu ─┴─► ALFABE ──────────────
 
 Her karakter için sırayla denenir:
 
-1. TeX font adı + karakter kodu tablosu. TeX fontlarında PDF'in Unicode bilgisinden önce gelir, çünkü o bilgi yanlış okunabiliyor.
+1. TeX font adı + karakter kodu tablosu (130 font ailesi). PDF'teki karakter genişlikleri fontun bilinen genişlikleriyle karşılaştırılarak doğrulanır. TeX fontlarında PDF'in Unicode bilgisinden önce gelir, çünkü o bilgi yanlış okunabiliyor.
 2. Karakterin font içindeki adı.
 3. PDF'in Unicode bilgisi.
-4. Şekil eşleştirme: çizim yolu, bilinen sembollerin yollarıyla karşılaştırılır. Tanınmayan fontlar için.
+4. Adı olmayan eski bitmap fontlarda (Type3) genişlik dizisi: hangi TeX fontuna uyduğu buradan bulunur.
 5. Hiçbiri tutmazsa şekil, kullanıcının kalem kalınlığıyla çizilir ve "tanınmayanlar" listesinde gösterilir.
+
+A1 ölçümü: 504 LaTeX sembol komutu, 12 arXiv makalesi (yaklaşık 654 bin karakter). Kayıp sembol 0, birleşmemiş parça 0. Tanınmayan yalnızca iki makaledeki birkaç özel simge; bunlar listeleniyor.
 
 **Değişmez kural: hiçbir sembol sessizce kaybolmaz.** Giren karakter sayısı ile çıkan karakter sayısı her dönüşümde karşılaştırılır.
 
@@ -95,6 +97,26 @@ Harfler için 3, semboller için 1-2 örnek istenir. Ekrandan kalem hareketi ve 
 
 Görüntü düzeltme → metin, formül ve resim bölgelerini ayırma → metin için Tesseract (Türkçe, İngilizce) → formül için LaTeX üreten model → MathJax ile yerleşim → Sahne.
 
+**Model denemesi (A1).** 40 bilinen formül ve 5 makaleden kesilmiş 37 denklem; temiz hâlleri ve bilgisayarda bozulmuş "taranmış" hâlleri (eğiklik, bulanıklık, gri zemin, gürültü, JPEG). Model çıktısı derlenip sembolleri doğru cevapla sayıldı. Hücreler: sembol doğruluğu (kusursuz denklem).
+
+| | Texo | PP-FormulaNet_plus-S |
+|---|---|---|
+| 40 formül, temiz | %100 (40/40) | %97,5 (34/40) |
+| 40 formül, taranmış | %100 (40/40) | %91,1 (13/40); zemin temizlenince %95,1 (29/40) |
+| Makale, temiz | %99,9 (36/37) | %98,8 (33/37) |
+| Makale, taranmış | %99,7 (34/37) | %97,1 (21/37); zemin temizlenince %99,0 (31/37) |
+| İndirme | 80 MB | 231 MB; 8 bite küçültülünce 103 MB, doğruluk aynı kaldı |
+| Tarayıcıda, tek çekirdek | denklem başına 1 sn'den az | denklem başına 1 sn'den az |
+| Lisans | AGPL-3.0 | Apache-2.0 |
+
+- TexTeller elendi: 317 MB ve denklem başına 3 sn (bu denemede önbelleksiz çalıştırıldı).
+- PP-FormulaNet sona nokta veya virgül ekliyor, `⌈⌉` ile `⌊⌋` işaretlerini ve küp kökü karıştırıyor. Zemin temizleme ona yarıyor, Texo'ya yaramıyor.
+- Ölçümün sınırı: yalnızca doğru sembollerin çıkıp çıkmadığına bakıldı, yerleşimlerine değil. Gerçek telefon fotoğrafı denenmedi.
+- İki model de düz yazıda kötü. Metin ile denklem bölgesini doğru ayırmak bu yüzden A5'in asıl işi.
+- Deneme dosyaları: `docs/formul-denemesi/`.
+
+**Karar bekliyor (kullanıcı, A5'ten önce):** Texo daha doğru, ama AGPL lisansı projenin de aynı lisansla açık kalmasını gerektirebilir. PP-FormulaNet_plus-S'te böyle bir şart yok.
+
 Bu yol LaTeX PDF'lerdeki kadar kesin olamaz. Bu yüzden kullanıcı formüle tıklayıp düzeltebilir ve modelin emin olmadığı yerler işaretlenir.
 
 ## Araçlar
@@ -108,7 +130,7 @@ Bu yol LaTeX PDF'lerdeki kadar kesin olamaz. Bu yüzden kullanıcı formüle tı
 | Kalem çizgisi | perfect-freehand | MIT |
 | Metin OCR | tesseract.js | Apache-2.0 |
 | Model çalıştırma | onnxruntime-web | MIT |
-| Formül modeli | Seçilmedi. Adaylar: Texo, TexTeller, PP-FormulaNet-S | A1'de doğrulanacak |
+| Formül modeli | İki aday kaldı: Texo, PP-FormulaNet_plus-S (aşağıdaki tablo) | AGPL-3.0 / Apache-2.0 |
 
 MuPDF kullanılmayacak: AGPL lisansı sitenin kodunu da aynı lisansla açmayı gerektirebilir ve denemede CMEX sembollerini tanıyamadı.
 
@@ -119,7 +141,7 @@ Her aşama ayrı bir sohbette yapılabilir. Aşama sonunda bu dosya ve `CLAUDE.m
 | # | İçerik | Bitti sayılması için |
 |---|---|---|
 | A0 ✔ | Proje iskeleti, PDF açma ve önizleme, otomatik testler, görsel kontrol skill'i | Site bir PDF açıp gösteriyor, testler geçiyor |
-| A1 | Sembol çıkarma, parça birleştirme; ayrıca formül modeli denemesi | Test sayfası ve 4 makalede kayıp sembol 0; her karakter ya tanınmış ya da listelenmiş |
+| A1 ✔ | Sembol çıkarma, parça birleştirme; ayrıca formül modeli denemesi | Test sayfası ve 4 makalede kayıp sembol 0; her karakter ya tanınmış ya da listelenmiş |
 | A2 | Ekranda çizim, alfabe, rastgeleleştirme, aynı düzende çıktı | Kullanıcı kendi yazısıyla bir ders notunu çevirip indirebiliyor |
 | A3 | Kâğıt şablonu ve fotoğraftan okuma | Telefonla çekilmiş dolu şablon doğru harflere ayrılıyor |
 | A4 | Defter düzeni | Denklemler bölünmeden, okuma sırası bozulmadan akıyor |
@@ -130,7 +152,7 @@ A2 sonunda gerçek dosyalarla kullanılabilen bir sürüm olur. Kullanıcının 
 
 ## Riskler
 
-- **Taranmış denklemler (en büyük belirsizlik).** Model doğruluğu ve lisansı henüz denenmedi. A1'de küçük bir denemeyle ölçülecek; yetersizse A5'in kapsamı kullanıcıyla konuşulacak. Model dosyası büyük olduğundan yalnızca taranmış PDF açılınca indirilir (Texo için yaklaşık 80 MB belirtiliyor).
-- **TeX dışı fontlar.** Kesin sonuç bir sayfada ve Computer Modern/AMS fontlarında ölçüldü. Denenen makalelerden biri farklı fontlar (`txsy`, `txex`, `rtxmi`) kullanıyor; onlar için ek tablo veya şekil eşleştirme gerekiyor.
+- **Taranmış sayfalar.** Tek tek denklemlerde modeller yeterli çıktı. Belirsiz kalan: gerçek fotoğraflar ve sayfada metinle denklemi ayırmak. Model dosyası büyük olduğundan yalnızca taranmış PDF açılınca indirilir.
+- **Nadir fontlar.** Computer Modern, Latin Modern, tx, px, Pazo, Euler, Times ve Unicode matematik fontu denendi. Tabloda olmayan bir fontta sembol adı veya Unicode bilgisi de yoksa o sembol "tanınmayan" listesine düşer.
 - **İki sütunlu sayfada defter düzeni.** Okuma sırasını bulmak hataya açık. Kullanıcı blok sırasını elle değiştirebilecek.
 - **Çizim yorgunluğu.** Alfabe yarıda bırakılıp sonra sürdürülebilir, her çizim anında kaydedilir.

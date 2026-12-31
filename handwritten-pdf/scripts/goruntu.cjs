@@ -33,8 +33,11 @@ const OUT = '.goruntu';
         const d = c.width > 300 && c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
         return d && d.some((v, i) => i % 4 === 0 && v < 100 && d[i + 3] > 200);
       }, null, { timeout: 30000 });
-      console.log(name, '|', (await page.locator('[role=status]').innerText()).replace(/\n+/g, ' | '));
+      console.log(name, '|', (await page.locator('[role=status]').innerText()).replace(/\n+/g, ' | '), '|', (await page.locator('section > p').allInnerTexts()).join(' | '));
       await page.screenshot({ path: `${OUT}/${name}-pdf.png` });
+      await page.locator('summary').click();
+      await page.locator('.toggle input').check();
+      await page.screenshot({ path: `${OUT}/${name}-semboller.png`, fullPage: true });
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth);
       if (overflow) errors.push(`${name}: sayfa yana taşıyor`);
     }
