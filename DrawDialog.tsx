@@ -5,7 +5,7 @@ import type { Texts } from '../i18n';
 import { GROUPS, groupOf, type Entry } from '../scene/inventory';
 import { svgPath } from '../scene/svg';
 import { drawingPath, thumbView } from './ink-view';
-import { BASIC, neededFor, nextLetter, wanted } from './letters';
+import { BASIC, isLined, neededFor, nextLetter, wanted } from './letters';
 import { Pad } from './Pad';
 
 interface Props {
@@ -17,8 +17,6 @@ interface Props {
   onChange: (sym: string, samples: readonly Drawing[]) => boolean;
   onClose: () => void;
 }
-
-const isLetter = (sym: string) => /^[\p{L}\p{N}.,;:'"!?]$/u.test(sym);
 
 export function DrawDialog({ alphabet, entries, pen, t, onChange, onClose }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -90,10 +88,10 @@ export function DrawDialog({ alphabet, entries, pen, t, onChange, onClose }: Pro
             <p>
               {t.draw.sample(samples.length + 1, Math.max(wanted(sym), samples.length + 1))}
               <br />
-              {isLetter(sym) ? t.draw.onLine : t.draw.anySize}
+              {isLined(sym) ? t.draw.onLine : t.draw.anySize}
             </p>
           </div>
-          <Pad drawing={drawing} pen={pen} lined={isLetter(sym)} label={t.draw.pad(sym)} onStroke={(s) => setDrawing((d) => [...d, s])} />
+          <Pad drawing={drawing} pen={pen} lined={isLined(sym)} label={t.draw.pad(sym)} onStroke={(s) => setDrawing((d) => [...d, s])} />
           <div className="tools">
             <button onClick={() => setDrawing(drawing.slice(0, -1))} disabled={drawing.length === 0}>
               {t.draw.undo}
@@ -160,7 +158,7 @@ export function DrawDialog({ alphabet, entries, pen, t, onChange, onClose }: Pro
   );
 }
 
-const Thumb = ({ drawing, pen }: { drawing: Drawing; pen: number }) => (
+export const Thumb = ({ drawing, pen }: { drawing: Drawing; pen: number }) => (
   <svg viewBox={thumbView(drawing)} aria-hidden="true">
     <path d={drawingPath(drawing, pen)} />
   </svg>

@@ -6,9 +6,10 @@ Durum: geliştiriliyor. Şu an çalışanlar:
 
 - LaTeX ve Word'den çıkan PDF'leri, sayfa düzenini bozmadan el yazısına çevirip indirme
 - Ekranda harf çizme; çizilmeyen sembolleri hazır el yazısıyla tamamlama
+- Yazdırılabilir şablonu doldurup fotoğrafından harfleri alma
 - Her harfi biraz farklı yazma, dağınıklık, kalem ve mürekkep ayarı
 
-Henüz yok: kâğıt şablonu, defter düzeni, taranmış PDF. Ayrıntılar: [PLAN.md](PLAN.md).
+Henüz yok: defter düzeni, taranmış PDF. Ayrıntılar: [PLAN.md](PLAN.md).
 
 ```bash
 npm ci

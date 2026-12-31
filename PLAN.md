@@ -1,6 +1,6 @@
 # PDF'i kendi el yazına çeviren site: plan
 
-Son güncelleme: 31 Aralık 2026. Durum: A0, A1 ve A2 bitti, sırada A3.
+Son güncelleme: 31 Aralık 2026. Durum: A0, A1, A2 ve A3 bitti, sırada A4.
 
 ## Hedef
 
@@ -80,7 +80,16 @@ Bütün sembolleri üçer kez çizdirmek kullanıcıyı yorar. Yük üç yolla a
 - **PDF'e göre sorma:** PDF yüklenince "bu dosyada çizmediğin 9 sembol var" denir ve yalnızca onlar, sık geçenden başlayarak istenir.
 - **Hazır set:** Çizilmeyen semboller, kullanıcının kalem kalınlığıyla yazılan hazır el çizimleriyle tamamlanır. Eğime uydurma henüz yok.
 
-Harfler için 3, semboller için 1-2 örnek istenir. Ekrandan kalem hareketi ve basınç, kâğıttan mürekkebin dış hattı saklanır. Kâğıt şablonunda köşe işaretleri bulunur, fotoğraf bunlarla düzeltilir.
+Harfler için 3, semboller için 1 örnek istenir.
+
+**Kâğıt şablonu (A3'te yapıldı).** Temel şablon 136 sembol, 2 sayfa. PDF açıksa yalnızca o PDF'in eksik sembolleri için şablon da üretilir. Okuma adımları:
+
+1. Dört köşe işareti sayfanın duruşunu verir. Kare kod sayfanın içeriğini ve yönünü taşır, bu yüzden şablon başka cihazda da okunur.
+2. Her kutunun basılı çizgileri ayrıca aranır, çünkü kıvrılan kâğıtta kutular birkaç milimetre kayar. Bütün kutulardan kâğıdın kıvrımı hesaplanır, aykırı bulunan kutu buna göre düzeltilir.
+3. Kutudaki mürekkep, kalemin geçtiği yola çevrilir. Böylece kâğıttan gelen harf ekranda çizilenle aynı türdendir: tarifler, kalem kalınlığı ve rastgeleleştirme ikisinde de aynı çalışır.
+4. Kullanıcı okunan harfleri görür, kötü çıkanı çıkarır, sonra kaydeder. Kutudan taşanlar işaretlenir.
+
+A3 ölçümü, bilgisayarda üretilmiş telefon fotoğraflarıyla yapıldı: 12 çekim koşulu (yan, ters, eğik, kıvrık, bulanık, karanlık, küçük, uzak, kurşun kalem, kırmızı ve kalın kalem, düz tarama) ve gerçek insanların kalemle yazdığı 125 örnek. Her koşulda bütün kutular doğru sembole ayrıldı, boş kutulardan harf çıkmadı. Okunan çizgi gerçeğinden ortanca 0,2-0,5 mm sapıyor. Çok bulanık fotoğrafta `?` gibi harflerin noktası düşebiliyor. **Gerçek bir kâğıt ve telefon fotoğrafı henüz denenmedi.**
 
 ### 4. Doğal görünüm
 
@@ -131,6 +140,7 @@ Bu yol LaTeX PDF'lerdeki kadar kesin olamaz. Bu yüzden kullanıcı formüle tı
 | Hazır el yazısı | EMS Tech (harfler), Hershey (Yunan, süslü harfler); ayrıntı `src/hand/LICENSE-ready.txt` | OFL 1.1 / serbest |
 | Formül yerleşimi | MathJax 4 | Apache-2.0 |
 | Kalem çizgisi | perfect-freehand | MIT |
+| Şablondaki kare kod | qr | MIT / Apache-2.0 |
 | Metin OCR | tesseract.js | Apache-2.0 |
 | Model çalıştırma | onnxruntime-web | MIT |
 | Formül modeli | İki aday kaldı: Texo, PP-FormulaNet_plus-S (aşağıdaki tablo) | AGPL-3.0 / Apache-2.0 |
@@ -146,7 +156,7 @@ Her aşama ayrı bir sohbette yapılabilir. Aşama sonunda bu dosya ve `CLAUDE.m
 | A0 ✔ | Proje iskeleti, PDF açma ve önizleme, otomatik testler, görsel kontrol skill'i | Site bir PDF açıp gösteriyor, testler geçiyor |
 | A1 ✔ | Sembol çıkarma, parça birleştirme; ayrıca formül modeli denemesi | Test sayfası ve 4 makalede kayıp sembol 0; her karakter ya tanınmış ya da listelenmiş |
 | A2 ✔ | Ekranda çizim, alfabe, rastgeleleştirme, aynı düzende çıktı | Kullanıcı kendi yazısıyla bir ders notunu çevirip indirebiliyor |
-| A3 | Kâğıt şablonu ve fotoğraftan okuma | Telefonla çekilmiş dolu şablon doğru harflere ayrılıyor |
+| A3 ✔ | Kâğıt şablonu ve fotoğraftan okuma | Telefonla çekilmiş dolu şablon doğru harflere ayrılıyor |
 | A4 | Defter düzeni | Denklemler bölünmeden, okuma sırası bozulmadan akıyor |
 | A5 | Taranmış PDF ve formül düzeltme ekranı | Taranmış test sayfaları çevriliyor, şüpheli yerler işaretli |
 | A6 | Telefon uyumu, hız, iki dil, yayın | Site herkese açık adreste çalışıyor |

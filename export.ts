@@ -127,7 +127,7 @@ endcmap CMapName currentdict /CMap defineresource pop end end`;
 }
 
 /** Yolu PDF komutlarına çevirir. İkinci derece eğriler PDF'te olmadığı için üçüncü dereceye yükseltilir. */
-function pathCommands(path: number[], sx: number, sy: number, digits: number): string {
+export function pathCommands(path: number[], sx: number, sy: number, digits: number): string {
   const out: string[] = [];
   let px = 0;
   let py = 0;
@@ -157,7 +157,7 @@ function pathCommands(path: number[], sx: number, sy: number, digits: number): s
   return out.join('\n');
 }
 
-const num = (v: number, digits: number) => String(Number(v.toFixed(digits)) || 0);
+export const num = (v: number, digits: number) => String(Number(v.toFixed(digits)) || 0);
 const hex = (v: number, size: number) => v.toString(16).padStart(size, '0');
 const utf16 = (text: string) => Array.from({ length: text.length }, (_, i) => hex(text.charCodeAt(i), 4)).join('');
 const rgb = (color: string) => [1, 3, 5].map((i) => num(parseInt(color.slice(i, i + 2), 16) / 255, 3)).join(' ');

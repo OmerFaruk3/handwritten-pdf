@@ -11,7 +11,13 @@ export const BASIC = [
   ...'αβγδεθλμπσφω',
 ];
 
-/** Bir sembol için istenen örnek sayısı. Harf ve rakamlar çok tekrar eder, onlardan üçer tane istenir. */
+/** Kâğıt şablonunun temel seti: ekranda çizilenlerin yanında ders notlarında sık geçen öbür semboller. */
+export const SHEET = [...BASIC, ...'ζηκνξρτχψϵϕΓΔΛΞΠΦΨΩ', ...'∇○⊂∧∼∝⇒⇔↔|•∗ℓ′&□'];
+
+/** Harfler satıra oturur, bu yüzden yazılırken satır çizgisi gösterilir. Öbür semboller kendiliğinden yerine oturtulur. */
+export const isLined = (sym: string) => /^[\p{L}\p{N}.,;:'’"!?]$/u.test(sym);
+
+/** Bir sembol için istenen örnek sayısı. Harf ve rakamlar çok tekrar eder, onlardan üçer tane istenir. Kâğıt şablonunun düzeni buna bağlıdır. */
 export const wanted = (sym: string) => (/^[a-zA-Z\d]$/.test(sym) ? 3 : 1);
 
 /** PDF'i kendi yazına çevirmek için çizilmesi gerekenler, en çok işe yarayan önce. */

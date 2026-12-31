@@ -12,6 +12,7 @@ import { svgPath } from './scene/svg';
 import { DrawDialog } from './ui/DrawDialog';
 import { coverage } from './ui/letters';
 import { Pages, type View } from './ui/Pages';
+import { PaperDialog } from './ui/PaperDialog';
 
 const ASSETS = new URL('pdfjs/', document.baseURI).href;
 const INKS = ['#1b2f7a', '#17181c', '#1f56c4', null] as const;
@@ -131,7 +132,7 @@ export function App() {
         )}
       </div>
 
-      <Letters alphabet={alphabet} entries={entries} t={t} onDraw={() => setDrawing(true)} onChange={change} />
+      <Letters alphabet={alphabet} entries={entries} pen={style.pen / 10} t={t} onDraw={() => setDrawing(true)} onChange={change} />
       {doc && entries.length === 0 && <p className="warn">{t.scanned}</p>}
       {doc && entries.length > 0 && <Result key={doc.name} doc={doc} entries={entries} alphabet={alphabet} style={style} onStyle={setStyle} t={t} />}
       {drawing && (
@@ -144,25 +145,30 @@ export function App() {
 interface LettersProps {
   alphabet: Alphabet;
   entries: Entry[];
+  pen: number;
   t: Texts;
   onDraw: () => void;
   onChange: (sym: string, samples: readonly Drawing[]) => boolean;
 }
 
-/** Kullanıcının alfabesi: ne kadarı hazır, çizme, yedekleme. */
-function Letters({ alphabet, entries, t, onDraw, onChange }: LettersProps) {
+/** Kullanıcının alfabesi: ne kadarı hazır, çizme, kâğıttan alma, yedekleme. */
+function Letters({ alphabet, entries, pen, t, onDraw, onChange }: LettersProps) {
   const [message, setMessage] = useState('');
+  const [paper, setPaper] = useState(false);
   const share = useMemo(() => coverage(entries, reader(alphabet)), [alphabet, entries]);
   const count = Object.keys(alphabet).length;
   // Aşağı yuvarlanır: tek sembol bile eksikse yüzde 100 denmez.
   const percent = Math.floor(share * 100);
 
+  function add(letters: [string, readonly Drawing[]][]) {
+    const saved = letters.map(([sym, samples]) => onChange(sym, samples)).every(Boolean);
+    setMessage(saved ? t.letters.restored(letters.length) : t.draw.notSaved);
+  }
+
   async function restore(file: File | undefined) {
     if (!file) return;
     try {
-      const letters = Object.entries(fromFile(await file.text()));
-      const saved = letters.map(([sym, samples]) => onChange(sym, samples)).every(Boolean);
-      setMessage(saved ? t.letters.restored(letters.length) : t.draw.notSaved);
+      add(Object.entries(fromFile(await file.text())));
     } catch (error) {
       console.warn(error);
       setMessage(t.letters.badFile);
@@ -186,6 +192,9 @@ function Letters({ alphabet, entries, t, onDraw, onChange }: LettersProps) {
         <button className={entries.length > 0 ? 'button second' : 'button'} onClick={onDraw}>
           {count > 0 ? t.letters.more : t.letters.start}
         </button>
+        <button className="button second" onClick={() => setPaper(true)}>
+          {t.paper.open}
+        </button>
         {count > 0 && (
           <button className="plain" onClick={() => download(toFile(alphabet), 'application/json', t.letters.fileName)}>
             {t.letters.backup}
@@ -204,6 +213,21 @@ function Letters({ alphabet, entries, t, onDraw, onChange }: LettersProps) {
         </label>
       </div>
       <p role="status">{message}</p>
+      {paper && (
+        <PaperDialog
+          alphabet={alphabet}
+          entries={entries}
+          assets={ASSETS}
+          pen={pen}
+          t={t}
+          onDownload={download}
+          onSave={(letters) => {
+            add([...letters]);
+            setPaper(false);
+          }}
+          onClose={() => setPaper(false)}
+        />
+      )}
     </section>
   );
 }

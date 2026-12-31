@@ -1,9 +1,10 @@
-// Derlenmiş siteyi gerçek tarayıcıda baştan sona kullanır: PDF açar, harf çizer, el yazılı PDF'i indirir.
+// Derlenmiş siteyi gerçek tarayıcıda baştan sona kullanır: PDF açar, harf çizer, kâğıt şablonunu indirip
+// doldurulmuş hâlinin fotoğrafını yükler, el yazılı PDF'i indirir.
 // Ekran görüntüleri ve inen PDF .goruntu/ klasörüne konur.
 // Kullanım: npm run goruntu -- [pdf yolu]
 // Playwright projeye bağımlılık değildir; Claude'un bulut ortamında hazır kuruludur.
 const { chromium } = require('playwright');
-const { mkdirSync, statSync } = require('node:fs');
+const { mkdirSync, readFileSync, statSync } = require('node:fs');
 
 const pdf = process.argv[2] || 'public/ornek.pdf';
 const OUT = '.goruntu';
@@ -24,6 +25,21 @@ async function stroke(page, points) {
   await page.mouse.down();
   for (const p of points.slice(1)) await page.mouse.move(...at(p), { steps: 6 });
   await page.mouse.up();
+}
+
+/** İnen şablonu eğik bir yazıyla doldurup telefonla çekilmiş gibi fotoğraflar. */
+async function fillAndShoot(path, sheets) {
+  const { fill, photograph, PHONE } = await import('../tests/photo.ts');
+  const { reader } = await import('../src/hand/alphabet.ts');
+  const { mapDrawing } = await import('../src/hand/ink.ts');
+  const ready = reader({});
+  const write = (sym) => mapDrawing(ready(sym).samples[0], (x, y) => [0.25 + x * 0.75 - 0.35 * y, y * 0.9]);
+  const files = [];
+  for (const sheet of sheets) {
+    const { jpeg } = await photograph(await fill(new Uint8Array(readFileSync(path)), sheet, write, PHONE.pen), PHONE);
+    files.push({ name: `foto-${sheet.page}.jpg`, mimeType: 'image/jpeg', buffer: jpeg });
+  }
+  return files;
 }
 
 (async () => {
@@ -64,9 +80,30 @@ async function stroke(page, points) {
         const stored = await page.evaluate(() => Object.keys(localStorage).filter((k) => k.includes('/harf/')).length);
         if (stored !== 1) errors.push(`${name}: çizim saklanmadı`);
 
+        await page.locator('.card .button').nth(1).click();
+        await shot('5-kagit');
+        await page.locator('.choices input').nth(1).check();
+        const [template] = await Promise.all([page.waitForEvent('download'), page.locator('dialog .button').first().click()]);
+        await template.saveAs(`${OUT}/${name}-sablon.pdf`);
+        const { STANDARD } = await import('../src/paper/layout.ts');
+        const photos = await fillAndShoot(`${OUT}/${name}-sablon.pdf`, STANDARD);
+        const started = Date.now();
+        await page.setInputFiles('dialog input[type=file]', photos);
+        await page.waitForFunction((n) => document.querySelectorAll('dialog section').length === n, STANDARD.length, { timeout: 60000 });
+        console.log(name, '| iki fotoğraf', Date.now() - started, 'ms |', (await page.locator('dialog section h4').allInnerTexts()).join(' | '));
+        await page.locator('.found button').nth(1).click();
+        await page.locator('dialog section').first().scrollIntoViewIfNeeded();
+        await shot('6-okunanlar');
+        await page.locator('.save input').check();
+        await page.locator('.save .button').click();
+        const all = await page.evaluate(() => Object.keys(localStorage).filter((k) => k.includes('/harf/')).length);
+        if (all !== new Set(STANDARD.flatMap((s) => s.symbols)).size) errors.push(`${name}: kâğıttan yalnızca ${all} sembol geldi`);
+        await page.waitForTimeout(500);
+        await shot('7-kendi-yazisi', true);
+
         await page.locator('.tabs button').nth(1).click();
         await page.waitForFunction(painted, 'main canvas', { timeout: 30000 });
-        await shot('5-asil');
+        await shot('8-asil');
         await page.locator('.tabs button').nth(0).click();
 
         const [file] = await Promise.all([page.waitForEvent('download'), page.locator('.card:has(.settings) .button').first().click()]);

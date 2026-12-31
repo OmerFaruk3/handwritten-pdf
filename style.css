@@ -460,6 +460,51 @@ path {
   cursor: pointer;
 }
 
+/* ─── Kâğıttan harf alma ─── */
+
+.choices {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.choices label,
+.save label {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.25rem;
+  cursor: pointer;
+}
+
+.choices input,
+.save input {
+  flex: none;
+  width: 1.1rem;
+  height: 1.1rem;
+  margin: 0;
+  accent-color: var(--ink);
+}
+
+.found .cut {
+  border-color: #e08a00;
+}
+
+.found button[aria-pressed='false'] {
+  border: 2px dashed #a01818;
+  background: none;
+  color: #c9cfdc;
+}
+
+/* Uzun listede kaydet düğmesi hep elin altında kalır. */
+.save {
+  position: sticky;
+  bottom: -2rem;
+  margin: 1rem -1.25rem -2rem;
+  padding: 0.75rem 1.25rem 1rem;
+  background: var(--paper);
+  box-shadow: 0 -1px 6px rgb(29 43 83 / 15%);
+}
+
 @media (max-width: 40rem) {
   .draw {
     height: 100dvh;
