@@ -8,7 +8,7 @@ import { blocksOf, type SolidBlock } from './blocks.ts';
 import { regionsOf } from './regions.ts';
 import { boxOf, isFormula, type Token } from './rows.ts';
 import { bodySize } from './story.ts';
-import { scribbleOver, slipOf } from './strike.ts';
+import { chanceOf, loneWords, scribbleOver, slipOf, spreadOut } from './strike.ts';
 
 /** "PDF ile aynı" düzende satırları hizadan biraz ayrılmış sayfa. */
 export interface Loose {
@@ -85,6 +85,7 @@ export function loosen(scene: Scene, freedom: Freedom, page: number): Loose {
     }
   };
 
+  const struckWords = strikes ? wordsToStrike(plan.lines, seed, page) : new Set<Token>();
   for (const line of plan.lines) {
     const { size, base, box, tokens } = line;
     const sway = swayAt(line.column, base);
@@ -99,7 +100,7 @@ export function loosen(scene: Scene, freedom: Freedom, page: number): Loose {
     let start = clamp(0.5 * sway.start * size, -line.left, line.center ? line.right : 1.1 * size);
     /** Kelime aralarının toplamı. Kenara dayanan satırın sonu sütunda kalır, kısa satırınki serbesttir. */
     let space = total(wanted);
-    const full = line.edge - box.x1 < 2 * size;
+    const full = isFull(line);
     if (line.center) space = total(gaps);
     else if (full && units.length > 1) {
       const end = clamp(-0.5 * sway.end * size, -1.1 * size, line.right);
@@ -117,12 +118,12 @@ export function loosen(scene: Scene, freedom: Freedom, page: number): Loose {
     const level = (x: number) => 0.17 * size * (sway.rise * ((x - box.x0) / Math.max(width(box), 14 * size) - 0.4) + 0.5 * sway.lift);
     for (const token of line.marker) put(token, start, level(token.box.x0), isFormula(token) ? 1 : grow, token.base);
 
-    let spare = strikes && line.prose && !full ? line.edge - (box.x0 + start + inked + space) - size : 0;
+    const spare = line.edge - (box.x0 + start + inked + space) - 0.4 * size;
     let x = box.x0 + start;
     units.forEach((unit, i) => {
       x += least[i]! + stretch * weights[i]!;
       const first = unit.tokens[0]!;
-      const slip = spare > 2 * size && unit.tokens.length === 1 ? slipOf(first, seed, page, SHORT) : null;
+      const slip = struckWords.has(first) ? slipOf(first, seed, page) : null;
       if (slip && width(slip.box) + 0.35 * size < spare) {
         // Yanlış kelime doğrusunun yerine yazılır, doğrusu ve satırın kalanı sağa kayar.
         const m: Matrix = [1, 0, 0, grow, x - slip.box.x0, level(x) + first.base * (1 - grow)];
@@ -130,7 +131,6 @@ export function loosen(scene: Scene, freedom: Freedom, page: number): Loose {
         slips.set(scene.glyphs.find((g) => first.glyphs.includes(g))!, glyphs);
         scribbles.push(scribbleOver(boxOf(glyphs), first.base + level(x), size, glyphs[0]!.color));
         x += width(slip.box) + 0.35 * size;
-        spare = 0;
       }
       const dx = x - unit.box.x0;
       for (const token of unit.tokens) put(token, dx, level(x), isFormula(token) ? 1 : grow, token.base);
@@ -184,8 +184,19 @@ export function loosen(scene: Scene, freedom: Freedom, page: number): Loose {
   return loose;
 }
 
-/** "PDF ile aynı" düzende kelime yalnızca kısa satırlarda karalanabilir, bu yüzden orada daha sıktır. */
-const SHORT = 1 / 14;
+/** Satır sütunun sonuna dayanıyor mu? */
+const isFull = ({ edge, box, size }: Line) => edge - box.x1 < 2 * size;
+
+/** Karalanacak kelimeler. Basılı düzende yalnızca sağında yer olan kısa satıra fazladan kelime sığar; her birinde en çok bir tane. */
+function wordsToStrike(lines: Line[], seed: number, page: number): Set<Token> {
+  const words = lines.flatMap((line) => {
+    if (!line.prose || line.center || isFull(line)) return [];
+    // Satırın oynayabileceği kadar pay bırakılır. İlk kelime, üst satırda bölünen kelimenin devamı olabilir.
+    const fits = loneWords(line.tokens).filter((t) => t !== line.tokens[0] && width(slipOf(t, seed, page)!.box) + 2.6 * line.size < line.edge - line.box.x1);
+    return fits.length > 0 ? [fits.reduce((a, b) => (chanceOf(b, seed, page) < chanceOf(a, seed, page) ? b : a))] : [];
+  });
+  return new Set(spreadOut(words, Math.max(5, words.length / 3), (t) => chanceOf(t, seed, page)));
+}
 
 const clamp = (v: number, low: number, high: number) => Math.min(Math.max(v, low), Math.max(low, high));
 const total = (values: number[]) => values.reduce((sum, v) => sum + v, 0);

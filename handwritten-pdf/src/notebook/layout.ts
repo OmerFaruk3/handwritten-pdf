@@ -8,7 +8,7 @@ import type { SolidBlock, TextBlock } from './blocks.ts';
 import { PAPER, type Paper } from './paper.ts';
 import { boxOf, isFormula, isLetter, type Ink, type Token } from './rows.ts';
 import type { StoryBlock } from './story.ts';
-import { scribbleOver, slipOf } from './strike.ts';
+import { chanceOf, loneWords, scribbleOver, slipOf, spreadOut } from './strike.ts';
 
 /** PDF'in basılı kalan şekli: hangi sayfanın neresinden alınıp nereye konacağı. */
 export interface Clip {
@@ -76,6 +76,7 @@ export function layoutNotebook(blocks: StoryBlock[], paper: Paper, body: number,
   };
   const start = (page: number): Cursor => ({ page, floor: top - pitch, base: top - pitch });
   const isTop = (c: Cursor) => c.base <= top - pitch;
+  const struckWords = freedom.strikes ? wordsToStrike(blocks, freedom.seed) : new Set<Token>();
   const sways: ((y: number) => Sway)[] = [];
   const swayAt = (page: number, y: number) => (sways[page] ??= swayer(freedom, `defter ${page + 1}`, PAPER.height))(y);
   /** Bundan sonra yazılacak satırın sayfası ve yaklaşık yeri. */
@@ -117,8 +118,7 @@ export function layoutNotebook(blocks: StoryBlock[], paper: Paper, body: number,
       items.push({ page, put: (s) => s.rules.push({ box: { x0: from, y0: y, x1: from + 6 * em, y1: y + 0.5 }, color }) });
       cursor = { ...cursor, floor: y + 0.1 * em };
     }
-    const slips = freedom.strikes && (block.role === 'body' || block.role === 'item');
-    const atoms = atomsOf(block.tokens, size, pace, room - indent, slips ? freedom.seed : null);
+    const atoms = atomsOf(block.tokens, size, pace, room - indent, (token) => (struckWords.has(token) ? slipOf(token, freedom.seed, token.page) : null));
     const gapOf = (atom: Atom) => (block.center && block.rows.length === 1 && atom.gap > 1.5 ? Math.min(atom.gap, 2.5) : WORD_SPACE * uneven(r, freedom.free)) * size;
     for (let i = 0, done = 0; done < atoms.length; i++) {
       const sway = nextSway(cursor);
@@ -292,13 +292,26 @@ interface Atom {
   put: (sheet: Sheet, x: number, base: number, grow: number) => void;
 }
 
-/** `slips`: karalanacak kelimeleri seçen tohum; karalama istenmiyorsa null. */
-function atomsOf(tokens: Token[], size: number, pace: number, room: number, slips: number | null = null): Atom[] {
+/** Bir karalamaya düşen uygun kelime. Yarısı uygun olduğundan bir defter sayfasına bir iki karalama düşer. */
+const PER_SLIP = 80;
+
+/** Karalanacak kelimeler. PDF'in her sayfası kendi içinde paylaşılır: bir yerde bölüm çıkarılınca öbür sayfalarınki değişmez. */
+function wordsToStrike(blocks: StoryBlock[], seed: number): Set<Token> {
+  const pages = new Map<number, Token[]>();
+  for (const block of blocks) {
+    if (block.kind !== 'text' || (block.role !== 'body' && block.role !== 'item')) continue;
+    for (const token of loneWords(block.tokens)) pages.set(token.page, [...(pages.get(token.page) ?? []), token]);
+  }
+  return new Set([...pages.values()].flatMap((words) => spreadOut(words, PER_SLIP, (t) => chanceOf(t, seed, t.page))));
+}
+
+/** `slipIn`: karalanacak kelimenin yanlış başlangıcı; öbür kelimelerde null. */
+function atomsOf(tokens: Token[], size: number, pace: number, room: number, slipIn: (token: Token) => Token | null = () => null): Atom[] {
   const atoms: Atom[] = [];
   let group: Token[] = [];
   const close = () => {
     if (group.length === 0) return;
-    const slip = slips !== null && group.length === 1 ? slipOf(group[0]!, slips, group[0]!.page) : null;
+    const slip = group.length === 1 ? slipIn(group[0]!) : null;
     if (slip) atoms.push(struck(atomOf([slip], size, pace), slip, size));
     const whole = atomOf(group, size, pace);
     // Satırdan uzun formül, yalnızca işleçlerin yanında bölünür.

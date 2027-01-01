@@ -17,7 +17,7 @@ Kullanıcı Türkçe konuşuyor. Ona Türkçe ve teknik olmayan bir dille yaz.
 - A6 bitti: ilk açılış hızı, Firefox'ta metin kopyalama, Firefox ve WebKit denemesi, açılış örneği, altbilgi, yayın görevi. Altbilgideki kaynak kod bağlantısını kaldırma: Texo'nun AGPL lisansı ister.
 - A7 bitti: yeni arayüz. Ayarlar ile sayfa yan yana, telefonda alt sekmeler, yeni açılış ekranı (`PLAN.md` bölüm 8).
 - A8 bitti: sayfa seçme, sayfada kelime ve formül düzeltme, birden fazla yazı, taranmış kâğıt görünümü ve resim indirme (`PLAN.md` bölüm 9).
-- A9 bitti: doğal yazı. Serbest satırlar, yorulma, mürekkep farkı, karalama (`PLAN.md` bölüm 10).
+- A9 bitti: doğal yazı. Serbest satırlar, yorulma, mürekkep farkı, karalama (`PLAN.md` bölüm 10). A10: karalamalar sayfalara eşit dağılıyor (`strike.ts`, `spreadOut`).
 - Site yayında: https://omerfaruk3.github.io/handwritten-pdf/ (bakmak için ağ izni `omerfaruk3.github.io` ister). Planlanan aşamalar bitti; sonrası kullanıcının gördüğü sorunlar ve istekleri.
 
 Her aşamanın sonunda bu bölümü ve `PLAN.md` içindeki durumu güncelle.
@@ -57,7 +57,7 @@ Claude bu depoya yazamıyor: kullanıcının Claude kuruluşunda GitHub bağlant
 
 1. İçinde tek bir `handwritten-pdf/` klasörü olan temiz bir zip hazırla (`node_modules`, `dist`, `public/pdfjs`, `.goruntu` olmadan).
 2. GitHub'daki son sürümün üzerine açıp `npm ci && npm test && npm run build` ile dene. Kullanıcının yüklemesi tam olarak bunu yapar.
-3. Zip'i `handwritten-pdf-A10.zip` gibi adla kullanıcıya gönder. Kullanıcı zip'i **açmadan** https://github.com/OmerFaruk3/handwritten-pdf/upload/main sayfasına bırakır. Depodaki `.github/workflows/zip-ac.yml` görevi zip'i açar, kökteki eski dosyaları siler, `handwritten-pdf/` klasörünü yeniler. Görevin kopyası: `docs/zip-ac.yml`.
+3. Zip'i `handwritten-pdf-A11.zip` gibi adla kullanıcıya gönder. Kullanıcı zip'i **açmadan** https://github.com/OmerFaruk3/handwritten-pdf/upload/main sayfasına bırakır. Depodaki `.github/workflows/zip-ac.yml` görevi zip'i açar, kökteki eski dosyaları siler, `handwritten-pdf/` klasörünü yeniler. Görevin kopyası: `docs/zip-ac.yml`.
 4. Yüklemeden sonra `yayin.yml` görevi siteyi kendiliğinden yeniler (kopyası: `docs/yayin.yml`). Zip'i açan görevin değişikliği başka görev başlatmaz, bu yüzden yayın görevi onun bitişini dinler.
 5. Yayından önce denetmek gerekirse: `node scripts/tek-dosya.ts el-yazisi-deneme.html`. Çift tıklayınca açılan tek dosyadır.
 
@@ -103,6 +103,7 @@ A2 ve A3 yüklemelerinde klasör sürüklenince dosyalar deponun köküne düz o
 - Bitişik basılmış `ﬁ`, `ﬂ` ayrı harflere bölünür; harflerin `outline`'ı boştur, basılı biçim ilk harfin `tied` alanındadır. Basılı yazı gösteren kod `printPath` kullanmalı, yoksa o harfler görünmez.
 - Rastgelelik her kelimede, kelimenin yerinden yeniden tohumlanır (`write.ts`, `reseed`): bir kelime değişince sayfanın kalanı aynı kalır. Kayan satırda tohum harfin asıl yerinden (`home`) gelir, yoksa kaydırıcı oynarken bütün harfler biçim değiştirir.
 - Sahnede `struck` harf ve `scribble` çizgi PDF'te yoktur (karalama). Sembol sayan, eksik arayan kod bunları atlamalı; PDF'e yazı değil şekil olarak girerler.
+- Seyrek görünen bir özellik her kelimede ayrı zar atarak dağıtılmaz: kimi sayfada hiç görünmez, kullanıcı bozuk sanır. Adaylar gruplara bölünür, her gruptan biri seçilir.
 - "PDF ile aynı" düzende kelime boşluğu 0,29 em'den dar bırakılırsa el yazısında kelimeler yapışır; dolu satırda kayma bu yüzden sınırlıdır.
 - `wordsOf` ve `segmentsOf` sonucu sahne nesnesine bağlı saklar; düzeltilmiş sahneyi `{ ...scene }` ile kopyalayan kelime bilgisini yitirir.
 - Ekran görüntüsüne bakan denemede yeni düğmeler eski seçiciye takılabilir: iki sayfalı `taranmis.pdf`'in ikinci sayfası taranmış değildir, onda da `.pieces button` vardır.

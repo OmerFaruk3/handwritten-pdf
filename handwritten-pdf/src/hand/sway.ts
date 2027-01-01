@@ -58,4 +58,4 @@ export function swayer({ free, tired, seed }: Freedom, key: string, height: numb
 }
 
 /** Kelime aralığının serbestliği; en dar hâli de kelimeleri ayırmaya yeter. */
-export const uneven = (r: Random, free: number) => (free === 0 ? 1 : 1 + free * (0.12 + 0.55 * spread(r)));
+export const uneven = (r: Random, free: number) => (free === 0 ? 1 : 1 + free * (0.25 + 0.45 * spread(r)));

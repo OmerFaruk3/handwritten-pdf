@@ -197,7 +197,7 @@ A9'da kullanıcının isteği: satırlar cetvelle hizalanmış gibi durmasın.
 - **Serbest satırlar** (0-1 arası kaydırıcı, varsayılan orta). Satır başları ve sonları birkaç milimetre oynar, kenar sayfanın altına doğru yavaşça kayar, satırlar hafif eğilir, kelime araları eşit olmaz. Denklem, şekil ve numara tek parça kayar. "PDF ile aynı" düzende oynama küçüktür: satır, yanındaki sütuna veya şekle olan uzaklığın en çok üçte biri kadar taşar; tablo, şekil ve basılı zemine yapışık yazı yerinden oynamaz.
 - **Yorulma** (varsayılan açık). Sayfa sonuna doğru yazı %7-9 büyür ve dağılır, yeni sayfada toparlanır.
 - **Mürekkep farkı** (varsayılan açık). Koyuluk yazı boyunca yavaşça değişir; bir renk en çok sekiz tona ayrılır, dosya şişmez.
-- **Karalama** (varsayılan kapalı). Kelimeye yanlış başlanır, üstü çizilir, doğrusu ardından eksiksiz yazılır. Yanlış harfler PDF'e yazı değil şekil olarak girer: aramaya ve kopyalanan metne karışmaz. "PDF ile aynı" düzende yalnızca sağında yer olan kısa satırlarda görülür.
+- **Karalama** (varsayılan kapalı). Kelimeye yanlış başlanır, üstü çizilir, doğrusu ardından eksiksiz yazılır. Yanlış harfler PDF'e yazı değil şekil olarak girer: aramaya ve kopyalanan metne karışmaz. "PDF ile aynı" düzende yalnızca sağında yer olan kısa satırlarda görülür. Karalamalar sayfalara eşit dağıtılır: uygun yeri olan her sayfada bir ile üç arası.
 
 Ayarlar her yazının kendisine aittir. Kaydırıcı oynarken harflerin biçimi değişmez, yalnızca yerleri değişir.
 

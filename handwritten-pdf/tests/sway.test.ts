@@ -142,6 +142,21 @@ test('karalanan kelime şekildir, ardından doğrusu eksiksiz yazılır', () => 
   }
 });
 
+test('karalamalar sayfalara eşit dağılır: hiçbir tohumda ne boş kalır ne de yığılır', () => {
+  const count = (scene: Scene) => scene.rules.filter((r) => r.scribble).length;
+  for (let seed = 1; seed <= 12; seed++) {
+    const style = { ...wild, seed };
+    for (const page of doc.pages) {
+      const n = count(loosen(page.scene, style, page.number).scene);
+      expect(n).toBeGreaterThanOrEqual(1);
+      expect(n).toBeLessThanOrEqual(4);
+    }
+    const sheets = sheetsOf(style).map((s) => count(s.scene));
+    expect(sheets[0]).toBeGreaterThanOrEqual(1);
+    expect(Math.max(...sheets)).toBeLessThanOrEqual(4);
+  }
+});
+
 test('satırlar serbest bırakılınca harflerin biçimi değişmez', () => {
   const page = doc.pages[0]!;
   const shapes = (free: number) => writePage(page, createHand({}, { ...still, free })).map((p) => p.stamp?.path.length);

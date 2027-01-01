@@ -4,16 +4,32 @@ import type { Rule } from '../scene/read.ts';
 import { moved } from '../scene/move.ts';
 import { boxOf, isLetter, type Token } from './rows.ts';
 
-/** Yanlış başlanan kelimelerin payı. Kısa kelime ve formül hiç karalanmaz, bu yüzden sayfada bir iki tanedir. */
-const OFTEN = 1 / 80;
+/** Kelimenin PDF'teki yerinden gelen sayı: sayfa düzeni değişince aynı kelime karalanır. */
+const luck = (token: Token, seed: number, page: number, name: string) => hash(seed, name, page, Math.round(token.box.x0), Math.round(token.base));
+
+/**
+ * Karalamaları yazıya eşit dağıtır: art arda gelen her `size` adaydan biri seçilir. Her kelimede ayrı zar
+ * atılsaydı kimi sayfaya hiç düşmez, kimine üst üste düşerdi. Aday varsa en az biri seçilir.
+ */
+export function spreadOut<T>(items: T[], size: number, chance: (item: T) => number): T[] {
+  const groups = Math.max(1, Math.round(items.length / size));
+  return Array.from({ length: items.length > 0 ? groups : 0 }, (_, i) =>
+    items.slice(Math.floor((i * items.length) / groups), Math.floor(((i + 1) * items.length) / groups)).reduce((a, b) => (chance(b) < chance(a) ? b : a)),
+  );
+}
+
+export const chanceOf = (token: Token, seed: number, page: number) => luck(token, seed, page, 'seçim');
+
+/** Yanına başka parça yapışık olmayan, karalanmaya uygun kelimeler. */
+export const loneWords = (tokens: Token[]) => tokens.filter((t, i) => (i === 0 || t.glue === 'space') && (tokens[i + 1]?.glue ?? 'space') === 'space' && slipOf(t, 0, 0) !== null);
 
 /**
  * Yanlış başlanıp karalanacak harfler: kelimenin başı, bazen bir harfi atlanmış. Doğrusu ardından eksiksiz
- * yazılır. Çoğu kelimede null. Hangi kelimede olduğu PDF'teki yerine bağlıdır, sayfa düzeni değişince değişmez.
+ * yazılır. Kısa kelimede ve formülde null.
  */
-export function slipOf(token: Token, seed: number, page: number, often = OFTEN): Token | null {
-  const r = random(hash(seed, 'karalama', page, Math.round(token.box.x0), Math.round(token.base)));
-  if (r() > often || token.rules.length > 0) return null;
+export function slipOf(token: Token, seed: number, page: number): Token | null {
+  if (token.rules.length > 0) return null;
+  const r = random(luck(token, seed, page, 'karalama'));
   let count = 0;
   while (count < token.glyphs.length && plain(token, count)) count++;
   if (count < 4) return null;

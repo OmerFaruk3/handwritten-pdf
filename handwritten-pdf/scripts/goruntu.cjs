@@ -128,7 +128,7 @@ async function fillAndShoot(path, sheets) {
         await changesPage('dağınıklık', mess, () => mess.fill('1'));
         const free = page.locator('.pen input[type=range]').nth(1);
         await changesPage('serbest satırlar', free, () => free.fill('1'));
-        for (const [i, habit] of ['yorulma', 'mürekkep farkı'].entries()) {
+        for (const [i, habit] of ['yorulma', 'mürekkep farkı', 'karalama'].entries()) {
           const box = page.locator('.habits input').nth(i);
           await box.evaluate((e) => e.scrollIntoView({ block: 'center' }));
           await changesPage(habit, box, () => box.click());
