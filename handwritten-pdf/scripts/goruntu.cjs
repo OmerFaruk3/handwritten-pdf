@@ -1,13 +1,14 @@
 // Derlenmiş siteyi gerçek tarayıcıda baştan sona kullanır: PDF açar, harf çizer, kâğıt şablonunu indirip
-// doldurulmuş hâlinin fotoğrafını yükler, el yazılı PDF'i indirir.
-// Ekran görüntüleri ve inen PDF .goruntu/ klasörüne konur.
+// doldurulmuş hâlinin fotoğrafını yükler, el yazılı PDF'i indirir. Sonra kelime düzeltir, sayfa seçer,
+// taranmış kâğıt görünümünde resim indirir ve ikinci bir yazı ekler.
+// Ekran görüntüleri ve inen PDF .goruntu/ klasörüne (ya da KLASOR ile verilene) konur.
 // Kullanım: npm run goruntu -- [pdf yolu]
 // Playwright projeye bağımlılık değildir; Claude'un bulut ortamında hazır kuruludur.
 const { chromium } = require('playwright');
 const { mkdirSync, readFileSync, statSync } = require('node:fs');
 
 const pdf = process.argv[2] || 'public/ornek.pdf';
-const OUT = '.goruntu';
+const OUT = process.env.KLASOR || '.goruntu';
 
 /** Tuvalde yazı belirdiyse çizim bitmiştir. */
 const painted = (selector) => {
@@ -213,6 +214,83 @@ async function fillAndShoot(path, sheets) {
         const [notebook] = await Promise.all([page.waitForEvent('download'), page.locator('.save-pdf').click()]);
         await notebook.saveAs(`${OUT}/${name}-defter.pdf`);
         console.log(name, '| defter', notebook.suggestedFilename(), Math.round(statSync(`${OUT}/${name}-defter.pdf`).size / 1024), 'KB');
+
+        // Sayfada düzeltme: kelime değişir, silinir, geri alınır.
+        await show('layout');
+        await page.locator('input[name=layout]').nth(0).check();
+        await page.waitForSelector('.pieces button');
+        const marks = () => page.locator('.pieces .edited, .pieces .removed').count();
+        /** Pencerede bir şey yapar ve sayfadaki düzeltme sayısını bekler. */
+        const editing = async (at, act, count) => {
+          await page.locator('.pieces button').nth(at).click();
+          await page.waitForSelector('dialog .line');
+          await act(page.locator('dialog'));
+          await page.waitForSelector('dialog', { state: 'detached' });
+          await page.waitForTimeout(300);
+          if ((await marks()) !== count) errors.push(`${name}: ${await marks()} düzeltme görünüyor, ${count} olmalıydı`);
+        };
+        await editing(25, async (dialog) => {
+          await dialog.locator('input[name=kind]').nth(0).check();
+          await dialog.locator('textarea').fill('değişti');
+          await shot('11-duzeltme');
+          await dialog.locator('.button').click();
+        }, 1);
+        await editing(40, (dialog) => dialog.locator('.row').last().locator('button').first().click(), 2);
+        await shot('12-duzeltilmis');
+        await page.locator('.tip button').click();
+        await page.waitForTimeout(300);
+        if ((await marks()) !== 1) errors.push(`${name}: son düzeltme geri alınmadı`);
+
+        // Sayfa seçme: PDF tek sayfaysa görünmez.
+        const which = page.locator('.which input');
+        await show('layout');
+        const pages = await page.locator('main .page').count();
+        if ((await which.count()) !== (pages > 1 ? 1 : 0)) errors.push(`${name}: sayfa seçme yeri ${pages} sayfada yanlış`);
+        if (pages > 1) {
+          await which.fill('0');
+          await which.press('Enter');
+          if ((await page.locator('.which .warn').count()) !== 1) errors.push(`${name}: olmayan sayfa için uyarı çıkmadı`);
+          await which.fill('2');
+          await which.press('Enter');
+          await page.waitForTimeout(500);
+          if ((await page.locator('main .page').count()) !== 1) errors.push(`${name}: yalnızca seçilen sayfa kalmadı`);
+          await shot('13-secili-sayfa');
+          await which.fill('');
+          await which.press('Enter');
+        }
+
+        // Taranmış kâğıt görünümü ve resimler.
+        await show('output');
+        const aged = page.locator('.output input');
+        await aged.scrollIntoViewIfNeeded();
+        await changesPage('kâğıt görünümü', aged, () => aged.check());
+        await shot('14-kagit-gorunumu');
+        const [image] = await Promise.all([page.waitForEvent('download', { timeout: 60000 }), page.locator('.output .button').click()]);
+        await image.saveAs(`${OUT}/${name}-${pages > 1 ? 'resimler.zip' : 'resim.jpg'}`);
+        const [aging] = await Promise.all([page.waitForEvent('download', { timeout: 60000 }), page.locator('.save-pdf').click()]);
+        await aging.saveAs(`${OUT}/${name}-taranmis.pdf`);
+        console.log(name, '|', image.suggestedFilename(), '|', aging.suggestedFilename(), Math.round(statSync(`${OUT}/${name}-taranmis.pdf`).size / 1024), 'KB');
+        await aged.uncheck();
+
+        // İkinci yazı boş başlar, birinciye dönünce harfler yerindedir, silinince yalnızca o gider.
+        await show('letters');
+        const symbols = () => page.evaluate(() => Object.keys(localStorage).filter((k) => k.includes('/harf/')).length);
+        const first = await symbols();
+        await page.locator('.letters .row button').last().click();
+        await page.locator('.ask input').fill(wide ? 'Hızlı' : 'Quick');
+        await shot('15-ikinci-yazi');
+        await page.locator('.ask .button').first().click();
+        await page.waitForTimeout(500);
+        if ((await page.locator('.writings input').count()) !== 2) errors.push(`${name}: ikinci yazı eklenmedi`);
+        await shot('16-iki-yazi');
+        await page.locator('.writings input').first().check();
+        await page.waitForTimeout(300);
+        await page.locator('.writings input').last().check();
+        await page.locator('.letters .row button').last().click();
+        await shot('17-silme-sorusu');
+        await page.locator('.ask .button').first().click();
+        await page.waitForTimeout(300);
+        if ((await page.locator('.writings').count()) !== 0 || (await symbols()) !== first) errors.push(`${name}: yazı silinince harfler değişti`);
 
         await page.reload();
         const kept = await page.locator('.alphabet p').first().innerText();

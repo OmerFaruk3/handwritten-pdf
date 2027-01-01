@@ -207,7 +207,9 @@ function root(d: Drawing, t: Box, bar: number): Drawing {
 /** Sahnedeki her sembol ve çizgi için tam olarak bir çizim döner. */
 export function writeScene(scene: Scene, hand: Hand, page: number): Placed[] {
   const { style } = hand;
-  const r = random(hash(style.seed, 'sayfa', page));
+  // Her kelimenin rastgeleliği kendi yerinden gelir: bir kelime düzeltilince sayfanın kalanı yerinden oynamaz.
+  let r = random(0);
+  const reseed = (box: Box) => (r = random(hash(style.seed, 'sayfa', page, Math.round(box.x0 * 4), Math.round(box.y1 * 4))));
   const drift = drifter(style, page);
   const tint = (color: string) => (style.ink && isDark(color) ? style.ink : color);
   const lastUsed = new Map<Shelf, number>();
@@ -216,8 +218,8 @@ export function writeScene(scene: Scene, hand: Hand, page: number): Placed[] {
   /** Aynı harfin bir önceki kullanımından farklı bir çeşidini seçer. */
   function pick(shelf: Shelf): Stamp {
     const n = shelf.stamps.length;
-    const last = lastUsed.get(shelf);
-    const i = last === undefined ? Math.floor(r() * n) : n === 1 ? 0 : (last + 1 + Math.floor(r() * (n - 1))) % n;
+    let i = Math.floor(r() * n);
+    if (i === lastUsed.get(shelf)) i = (i + 1) % n;
     lastUsed.set(shelf, i);
     return (shelf.stamps[i] ??= shelf.make(i));
   }
@@ -283,11 +285,15 @@ export function writeScene(scene: Scene, hand: Hand, page: number): Placed[] {
   for (let i = 0; i < locals.length; ) {
     let end = i + 1;
     while (end < locals.length && sameWord(locals[end - 1]!, locals[end]!)) end++;
+    reseed(locals[i]!.glyph.box);
     if (end - i > 1) word(locals.slice(i, end));
     else alone(locals[i]!);
     i = end;
   }
-  for (const rule of scene.rules) out.push({ stamp: null, path: handLine(rule, style, drift, r), color: tint(rule.color) });
+  for (const rule of scene.rules) {
+    reseed(rule.box);
+    out.push({ stamp: null, path: handLine(rule, style, drift, r), color: tint(rule.color) });
+  }
   return out;
 }
 

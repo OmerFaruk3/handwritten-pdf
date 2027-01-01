@@ -1,4 +1,5 @@
 import { MODEL_NAMES, MODELS, TOTAL_BYTES, type ModelName } from './models.ts';
+import type { Edit } from '../edit/rewrite.ts';
 import type { ReadPage } from './read.ts';
 
 /** Modeller ve okunan sayfalar tarayıcının veritabanında durur. Depo kapalıysa site yine çalışır, yalnızca hatırlamaz. */
@@ -115,11 +116,31 @@ export async function savePage(file: string, page: number, read: ReadPage): Prom
   await quietly(ask(PAGES, 'readwrite', (s) => s.put(saved, `${file}/${page}`)));
 }
 
-/** Eski belgelerin okumalarını siler; en son açılanlar kalır. */
+// ─── Sayfada yapılan düzeltmeler ─────────────────────────────────────────────
+
+const EDITS = '/duzeltmeler';
+
+interface SavedEdits {
+  version: number;
+  /** Sayfa numarasına göre düzeltmeler. */
+  pages: Map<number, readonly Edit[]>;
+}
+
+export async function loadEdits(file: string): Promise<SavedEdits['pages']> {
+  const saved = await quietly(ask<SavedEdits | undefined>(PAGES, 'readonly', (s) => s.get(file + EDITS)));
+  return saved?.version === VERSION ? saved.pages : new Map();
+}
+
+export async function saveEdits(file: string, pages: SavedEdits['pages']): Promise<void> {
+  const saved: SavedEdits = { version: VERSION, pages };
+  await quietly(ask(PAGES, 'readwrite', (s) => s.put(saved, file + EDITS)));
+}
+
+/** Eski belgelerin okumalarını siler; en son açılanlar kalır. Düzeltmeler küçüktür ve elle yapılmıştır, hep kalır. */
 export async function forgetOld(): Promise<void> {
   await quietly(
     (async () => {
-      const keys = (await ask(PAGES, 'readonly', (s) => s.getAllKeys())).map(String);
+      const keys = (await ask(PAGES, 'readonly', (s) => s.getAllKeys())).map(String).filter((key) => !key.endsWith(EDITS));
       const times = new Map<string, number>();
       for (const key of keys) {
         const file = key.slice(0, key.indexOf('/'));

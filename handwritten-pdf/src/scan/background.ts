@@ -59,18 +59,13 @@ function clear({ data, width, height }: Color): { rgb: Uint8Array; alpha: Uint8A
   return { rgb, alpha };
 }
 
-/** `data` içindeki sayfalardan, `scans` ile verilenleri yenileriyle değiştirir. */
-export async function replacePages(data: Uint8Array, scans: Map<number, Uint8Array>): Promise<Uint8Array> {
-  if (scans.size === 0) return data;
+/** Yeni belge kurar: sayıyla verilen sayfalar `data` içinden alınır, öbürleri tek sayfalık PDF olarak verilmiştir. */
+export async function replacePages(data: Uint8Array, pages: (number | Uint8Array)[]): Promise<Uint8Array> {
   const source = await PDFDocument.load(data, { updateMetadata: false });
-  const count = source.getPageCount();
   const doc = await PDFDocument.create();
   // Eski belgenin sayfaları tek seferde alınır ki ortak fontları ve resimleri çoğalmasın.
-  const kept = Array.from({ length: count }, (_, i) => i).filter((i) => !scans.has(i));
-  const old = new Map((await doc.copyPages(source, kept)).map((page, k) => [kept[k]!, page]));
-  for (let i = 0; i < count; i++) {
-    const own = scans.get(i);
-    doc.addPage(own ? (await doc.copyPages(await PDFDocument.load(own, { updateMetadata: false }), [0]))[0]! : old.get(i)!);
-  }
+  const kept = pages.filter((p) => typeof p === 'number');
+  const old = await doc.copyPages(source, kept);
+  for (const page of pages) doc.addPage(typeof page === 'number' ? old.shift()! : (await doc.copyPages(await PDFDocument.load(page, { updateMetadata: false }), [0]))[0]!);
   return doc.save({ addDefaultPage: false, updateFieldAppearances: false });
 }

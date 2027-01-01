@@ -1,15 +1,19 @@
-import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createContext, memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { writePage, writeSheet, type Doc, type DocPage, type Scan } from '../document';
+import { wordsOf, type Word } from '../edit/rewrite';
 import type { Hand, Placed } from '../hand/write';
 import type { Texts } from '../i18n';
 import type { NotebookPage } from '../notebook/layout';
 import { PAPER, paperLines, type Paper } from '../notebook/paper';
 import { renderPage, renderPart } from '../pdf/open';
 import { isDoubtful } from '../scan/pages';
-import { height, width } from '../scene/geometry';
+import { height, union, width, type Box } from '../scene/geometry';
+import type { Glyph, Scene } from '../scene/merge';
+import type { EditSpot } from './EditDialog';
 import type { Spot } from './FixDialog';
 import { Icon } from './Icon';
 import { paintInk } from './ink-view';
+import { GROW, poseOf } from './texture';
 
 export type View = 'hand' | 'original';
 
@@ -76,8 +80,18 @@ export function Preview({ view, onView, count, children, t }: PreviewProps) {
   );
 }
 
+interface ShownProps {
+  doc: Doc;
+  hand: Hand;
+  /** Taranmış kâğıt görünümü açıksa dokunun adresi. */
+  texture: string | null;
+  onEdit: (spot: EditSpot) => void;
+  t: Texts;
+}
+
 /** PDF'in sayfaları: el yazısıyla ya da asıl hâliyle. */
-export function Pages({ doc, hand, view, onFix, t }: { doc: Doc; hand: Hand; view: View; onFix: (spot: Spot) => void; t: Texts }) {
+export function Pages({ doc, hand, view, texture, onFix, onEdit, t }: ShownProps & { view: View; onFix: (spot: Spot) => void }) {
+  const written = view === 'hand';
   return (
     <>
       {doc.pages.map((page) => (
@@ -86,10 +100,11 @@ export function Pages({ doc, hand, view, onFix, t }: { doc: Doc; hand: Hand; vie
           width={page.scene.width}
           height={page.scene.height}
           label={t.page(page.number)}
-          over={view === 'hand' && page.scan && <Pieces page={page} scan={page.scan} onFix={onFix} t={t} />}
+          aged={written && texture ? { texture, number: page.number } : null}
+          over={written && (page.scan ? <Pieces page={page} scan={page.scan} onFix={onFix} t={t} /> : <PageWords number={page.number} scene={page.scene} onEdit={onEdit} t={t} />)}
         >
-          <Printed key={view} page={view === 'hand' ? page.background : page.original} />
-          {view === 'hand' ? <PageInk page={page} hand={hand} /> : <Unread page={page} />}
+          <Printed key={view} page={written ? page.background : page.original} />
+          {written ? <PageInk page={page} hand={hand} /> : <Unread page={page} />}
         </Sheet>
       ))}
     </>
@@ -97,11 +112,18 @@ export function Pages({ doc, hand, view, onFix, t }: { doc: Doc; hand: Hand; vie
 }
 
 /** Defter sayfaları. */
-export function Notebook({ doc, sheets, paper, hand, t }: { doc: Doc; sheets: NotebookPage[]; paper: Paper; hand: Hand; t: Texts }) {
+export function Notebook({ doc, sheets, paper, hand, texture, onEdit, t }: ShownProps & { sheets: NotebookPage[]; paper: Paper }) {
   return (
     <>
       {sheets.map((sheet) => (
-        <Sheet key={sheet.number} width={PAPER.width} height={PAPER.height} label={t.notebook.sheet(sheet.number)}>
+        <Sheet
+          key={sheet.number}
+          width={PAPER.width}
+          height={PAPER.height}
+          label={t.notebook.sheet(sheet.number)}
+          aged={texture ? { texture, number: sheet.number } : null}
+          over={<SheetWords doc={doc} sheet={sheet} onEdit={onEdit} t={t} />}
+        >
           <Leaf paper={paper} />
           <Clips doc={doc} sheet={sheet} />
           <SheetInk sheet={sheet} hand={hand} />
@@ -115,7 +137,7 @@ export function Notebook({ doc, sheets, paper, hand, t }: { doc: Doc; sheets: No
 const ShownWidth = createContext(0);
 
 /** Yalnızca ekrana yakın sayfalar çizilir; uzun PDF'lerde telefon belleği dolmaz. */
-function Sheet({ width, height, label, over, children }: { width: number; height: number; label: string; over?: ReactNode; children: ReactNode }) {
+function Sheet({ width, height, label, aged, over, children }: { width: number; height: number; label: string; aged: { texture: string; number: number } | null; over: ReactNode; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   const [near, setNear] = useState(false);
   const [shown, setShown] = useState(0);
@@ -139,12 +161,16 @@ function Sheet({ width, height, label, over, children }: { width: number; height
     };
   }, []);
 
+  const pose = aged && poseOf(aged.number);
   return (
     <div ref={ref} className="page" style={{ aspectRatio: `${width} / ${height}` }}>
-      <div role="img" aria-label={label}>
-        {near && shown > 0 && <ShownWidth value={shown}>{children}</ShownWidth>}
+      <div className="leaf" style={pose ? { transform: `rotate(${pose.tilt}rad) scale(${GROW})` } : undefined}>
+        <div role="img" aria-label={label}>
+          {near && shown > 0 && <ShownWidth value={shown}>{children}</ShownWidth>}
+        </div>
+        {near && over}
       </div>
-      {near && over}
+      {near && pose && <i className="grain" style={{ backgroundImage: `url(${aged.texture})`, transform: pose.mirrored ? 'scaleX(-1)' : undefined }} />}
     </div>
   );
 }
@@ -175,8 +201,72 @@ function Pieces({ page, scan: { read, written }, onFix, t }: { page: DocPage; sc
   );
 }
 
+interface Place {
+  word: Word;
+  box: Box;
+  /** PDF'teki sayfanın numarası. */
+  page: number;
+}
+
+/** Dokunulup düzeltilebilen kelimeler ve formüller; düzeltilmiş ve silinmiş olanlar işaretlidir. */
+const Words = memo(function Words({ places, width: w, height: h, onEdit, t }: { places: Place[]; width: number; height: number; onEdit: (spot: EditSpot) => void; t: Texts }) {
+  return (
+    <div className="pieces">
+      {places.map(({ word, box, page }, i) => {
+        const removed = word.edit !== null && word.glyphs.length === 0;
+        const pad = removed ? 0 : 0.1 * word.segment.tokens[0]!.size;
+        return (
+          <button
+            key={i}
+            className={removed ? 'removed' : word.edit ? 'edited' : undefined}
+            // Yüzlerce kelimenin her biri klavyede durak olmasın; düzeltilenler olsun.
+            tabIndex={word.edit ? 0 : -1}
+            aria-label={removed ? t.edit.removed : t.edit.spot(word.text)}
+            style={{ left: `${((box.x0 - pad) / w) * 100}%`, top: `${((box.y0 - pad) / h) * 100}%`, width: `${((width(box) + 2 * pad) / w) * 100}%`, height: `${((height(box) + 2 * pad) / h) * 100}%` }}
+            onClick={() => onEdit({ page, segment: word.segment, from: word.from, to: word.to })}
+          />
+        );
+      })}
+    </div>
+  );
+});
+
+function PageWords({ number, scene, onEdit, t }: { number: number; scene: Scene; onEdit: (spot: EditSpot) => void; t: Texts }) {
+  const places = useMemo(() => wordsOf(scene).map((word) => ({ word, box: word.box, page: number })), [scene, number]);
+  return <Words places={places} width={scene.width} height={scene.height} onEdit={onEdit} t={t} />;
+}
+
+const wordAt = new WeakMap<Scene, Map<Glyph, Word>>();
+
+/** Sayfadaki her sembolün hangi kelimede olduğu. */
+function indexOf(scene: Scene): Map<Glyph, Word> {
+  let index = wordAt.get(scene);
+  if (!index) wordAt.set(scene, (index = new Map(wordsOf(scene).flatMap((word) => word.glyphs.map((g) => [g, word] as const)))));
+  return index;
+}
+
+/** Defterdeki kelimeler, PDF'teki asıllarına bağlı: defterde dokunulan yer de düzeltilebilir. */
+function SheetWords({ doc, sheet, onEdit, t }: { doc: Doc; sheet: NotebookPage; onEdit: (spot: EditSpot) => void; t: Texts }) {
+  const places = useMemo(() => {
+    // Taranmış sayfanın parçaları kendi penceresinde düzeltilir.
+    const sources = sheet.sources.map((i) => doc.pages[i]!).filter((p) => !p.scan).map((p) => ({ page: p.number, index: indexOf(p.scene) }));
+    const found = new Map<Word, Place>();
+    for (const glyph of sheet.scene.glyphs) {
+      for (const { page, index } of sources) {
+        const word = index.get(glyph.from!);
+        if (!word) continue;
+        const place = found.get(word);
+        found.set(word, { word, page, box: place ? union(place.box, glyph.box) : glyph.box });
+        break;
+      }
+    }
+    return [...found.values()];
+  }, [doc, sheet]);
+  return <Words places={places} width={PAPER.width} height={PAPER.height} onEdit={onEdit} t={t} />;
+}
+
 /** Tanınmayan sembollerin yerini asıl sayfada gösterir. */
-function Unread({ page: { scene } }: { page: DocPage }) {
+function Unread({ page: { printed: scene } }: { page: DocPage }) {
   if (!scene.glyphs.some((g) => g.sym === null)) return null;
   return (
     <svg viewBox={`0 0 ${scene.width} ${scene.height}`} aria-hidden="true">

@@ -101,8 +101,10 @@ async function use(browser, url, local, [name, viewport, locale, touch]) {
 
   await page.reload();
   await open();
-  await page.waitForSelector('.pieces button', { timeout: 20_000 });
-  check((await page.locator('.pieces button[aria-label*="\\\\beta"]').count()) === 1 && (await spots()) === 0, `${name}: yeniden açılınca okunanlar ve düzeltme hatırlanıyor`);
+  // Taranmamış ikinci sayfanın kelimeleri daha önce belirir; düzeltilen formül beklenir.
+  const fixed = page.locator('.pieces button[aria-label*="\\\\beta"]');
+  await fixed.first().waitFor({ timeout: 20_000 }).catch(() => {});
+  check((await fixed.count()) === 1 && (await spots()) === 0, `${name}: yeniden açılınca okunanlar ve düzeltme hatırlanıyor`);
   await context.close();
 }
 

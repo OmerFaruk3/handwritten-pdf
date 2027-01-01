@@ -12,8 +12,10 @@ export type ScanState =
   | { kind: 'reading'; done: number; total: number; share: number; left: number | null }
   | { kind: 'failed'; problem: 'download' | 'read' };
 
-/** Düzeltme penceresi ve formül dizgisi. Okunan sayfa gösterilmeden önce iner ki dokununca hemen açılsın. */
+/** Düzeltme pencereleri ve formül dizgisi. Okunan sayfa gösterilmeden önce iner ki dokununca hemen açılsın. */
 export const loadFixDialog = () => import('./FixDialog').then(({ FixDialog }) => ({ default: FixDialog }));
+
+export const loadEditDialog = () => import('./EditDialog').then(({ EditDialog }) => ({ default: EditDialog }));
 
 const makeCanvas = (width: number, height: number) => Object.assign(document.createElement('canvas'), { width, height });
 

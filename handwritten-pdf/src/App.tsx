@@ -2,7 +2,10 @@ import { useEffect, useMemo, useRef, useState, type ComponentType } from 'react'
 import type { Doc } from './document';
 import { reader, type Alphabet } from './hand/alphabet';
 import type { Drawing } from './hand/ink';
-import { fromFile, loadAlphabet, loadLang, loadLayout, loadStyle, saveLang, saveLayout, saveLetter, saveStyle, toFile, type Layout } from './hand/store';
+import {
+  addWriting, fromFile, loadAlphabet, loadLang, loadLayout, loadStyle, loadWritings, removeWriting, saveLang, saveLayout, saveLetter, saveStyle, saveWritings, toFile,
+  type Layout, type Writings,
+} from './hand/store';
 import type { Style } from './hand/write';
 import { texts, type Lang, type Texts } from './i18n';
 import { inventory, type Entry } from './scene/inventory';
@@ -12,6 +15,7 @@ import { Icon } from './ui/Icon';
 import { coverage } from './ui/letters';
 import { Start } from './ui/Start';
 import type { WorkProps } from './ui/Work';
+import { nameOf, WritingForm, WritingTabs } from './ui/Writings';
 
 // Bu iki bölüm ilk ekranda gerekmez; sayfa göründükten sonra arkada iner.
 const loadWork = () => import('./ui/Work');
@@ -30,8 +34,9 @@ type State =
 export function App() {
   const [lang, setLang] = useState<Lang>(loadLang);
   const [state, setState] = useState<State>({ kind: 'empty' });
-  const [alphabet, setAlphabet] = useState<Alphabet>(loadAlphabet);
-  const [style, setStyle] = useState<Style>(loadStyle);
+  const [writings, setWritings] = useState<Writings>(loadWritings);
+  /** Kullanılan yazının harfleri ve ayarı; yazı değişince ikisi birlikte değişir. */
+  const [{ alphabet, style }, setHand] = useState(() => ({ alphabet: loadAlphabet(writings.current), style: loadStyle(writings.current) }));
   const [layout, setLayout] = useState<Layout>(loadLayout);
   const [drawing, setDrawing] = useState(false);
   const [dragging, setDragging] = useState(false);
@@ -47,7 +52,6 @@ export function App() {
     const timer = setTimeout(() => void Promise.all([loadWork(), loadPaper()]).catch(() => {}), 300);
     return () => clearTimeout(timer);
   }, []);
-  useEffect(() => saveStyle(style), [style]);
   useEffect(() => saveLayout(layout), [layout]);
 
   const doc = state.kind === 'ready' ? state.doc : null;
@@ -97,11 +101,24 @@ export function App() {
   }
 
   function change(sym: string, samples: readonly Drawing[]): boolean {
-    setAlphabet((old) => {
-      const { [sym]: _, ...rest } = old;
-      return samples.length > 0 ? { ...rest, [sym]: samples } : rest;
+    setHand((old) => {
+      const { [sym]: _, ...rest } = old.alphabet;
+      return { ...old, alphabet: samples.length > 0 ? { ...rest, [sym]: samples } : rest };
     });
-    return saveLetter(sym, samples);
+    return saveLetter(writings.current, sym, samples);
+  }
+
+  function restyle(next: Style) {
+    setHand((old) => ({ ...old, style: next }));
+    saveStyle(writings.current, next);
+  }
+
+  /** Yazı listesini değiştirir. Yeni eklenen yazı, şimdikinin kalem ayarıyla başlar. */
+  function changeWritings(next: Writings) {
+    if (!writings.list.some((w) => w.id === next.current)) saveStyle(next.current, style);
+    if (next.current !== writings.current) setHand({ alphabet: loadAlphabet(next.current), style: loadStyle(next.current) });
+    setWritings(next);
+    return saveWritings(next);
   }
 
   const choose = (label: string, className: string) => (
@@ -134,10 +151,10 @@ export function App() {
       <abbr aria-hidden="true">{other.toUpperCase()}</abbr>
     </button>
   );
-  const letters = <Letters alphabet={alphabet} entries={entries} pen={style.pen / 10} t={t} onDraw={() => setDrawing(true)} onChange={change} />;
+  const letters = <Letters writings={writings} onWritings={changeWritings} alphabet={alphabet} entries={entries} pen={style.pen / 10} t={t} onDraw={() => setDrawing(true)} onChange={change} />;
   const beside = wide && state.kind === 'ready';
   const draw = drawing && (
-    <DrawDialog beside={beside} alphabet={alphabet} entries={entries} pen={style.pen / 10} t={t} onChange={change} onClose={() => setDrawing(false)} />
+    <DrawDialog key={writings.current} beside={beside} alphabet={alphabet} entries={entries} pen={style.pen / 10} t={t} onChange={change} onClose={() => setDrawing(false)} />
   );
 
   return (
@@ -193,7 +210,7 @@ export function App() {
           entries={entries}
           alphabet={alphabet}
           style={style}
-          onStyle={setStyle}
+          onStyle={restyle}
           layout={layout}
           onLayout={setLayout}
           actions={
@@ -215,6 +232,8 @@ export function App() {
 }
 
 interface LettersProps {
+  writings: Writings;
+  onWritings: (writings: Writings) => boolean;
   alphabet: Alphabet;
   entries: Entry[];
   pen: number;
@@ -224,11 +243,26 @@ interface LettersProps {
 }
 
 /** Kullanıcının alfabesi: ne kadarı hazır, çizme, kâğıttan alma, yedekleme. */
-function Letters({ alphabet, entries, pen, t, onDraw, onChange }: LettersProps) {
+function Letters({ writings, onWritings, alphabet, entries, pen, t, onDraw, onChange }: LettersProps) {
   const [message, setMessage] = useState('');
   const [Paper, setPaper] = useState<Awaited<ReturnType<typeof loadPaper>>['PaperDialog'] | null>(null);
   const share = useMemo(() => coverage(entries, reader(alphabet)), [alphabet, entries]);
   const count = Object.keys(alphabet).length;
+  const [asking, setAsking] = useState<'add' | 'rename' | 'remove' | null>(null);
+  const many = writings.list.length > 1;
+  const writing = writings.list.find((w) => w.id === writings.current)!;
+  const name = nameOf(writings, writing, t);
+
+  function keep(next: Writings) {
+    setAsking(null);
+    setMessage(onWritings(next) ? '' : t.draw.notSaved);
+  }
+
+  function answer(given: string) {
+    if (asking === 'add') keep(addWriting(writings, given));
+    else if (asking === 'remove') keep(removeWriting(writings, writing.id));
+    else keep({ ...writings, list: writings.list.map((w) => (w === writing ? { ...w, name: given } : w)) });
+  }
   // Aşağı yuvarlanır: tek sembol bile eksikse yüzde 100 denmez.
   const percent = Math.floor(share * 100);
 
@@ -260,6 +294,8 @@ function Letters({ alphabet, entries, pen, t, onDraw, onChange }: LettersProps) 
 
   return (
     <>
+      {many && <WritingTabs writings={writings} onPick={(id) => keep({ ...writings, current: id })} onAdd={() => setAsking('add')} t={t} />}
+      {asking && <WritingForm key={asking} kind={asking} name={name} count={count} t={t} onDone={answer} onCancel={() => setAsking(null)} />}
       {entries.length > 0 && share > 0 ? (
         <>
           <progress value={share} max={1} aria-label={t.letters.share(percent)} />
@@ -281,7 +317,7 @@ function Letters({ alphabet, entries, pen, t, onDraw, onChange }: LettersProps) 
       </div>
       <div className="row small">
         {count > 0 && (
-          <button className="plain flush" onClick={() => download(toFile(alphabet), 'application/json', t.letters.fileName)}>
+          <button className="plain flush" onClick={() => download(toFile(alphabet), 'application/json', `${t.letters.fileName}${many ? `-${name.replace(/[\\/:*?"<>|\s]+/g, '-')}` : ''}.json`)}>
             {t.letters.backup}
           </button>
         )}
@@ -296,6 +332,22 @@ function Letters({ alphabet, entries, pen, t, onDraw, onChange }: LettersProps) 
             }}
           />
         </label>
+        {many ? (
+          <>
+            <button className="plain flush" onClick={() => setAsking('rename')}>
+              {t.letters.rename}
+            </button>
+            <button className="plain flush" onClick={() => setAsking('remove')}>
+              {t.letters.remove}
+            </button>
+          </>
+        ) : (
+          count > 0 && (
+            <button className="plain flush" onClick={() => setAsking('add')}>
+              {t.letters.second}
+            </button>
+          )
+        )}
       </div>
       {count > 0 && mayForget() && <p>{t.letters.mayForget}</p>}
       <p role="status">{message}</p>

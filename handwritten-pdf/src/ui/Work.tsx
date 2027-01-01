@@ -1,29 +1,36 @@
 import '../pdf/worker';
-import { lazy, Suspense, useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { backgroundOf, notebookOf, paceFor, withPage, writePage, writeSheet, type Doc } from '../document';
+import { lazy, Suspense, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { backgroundOf, notebookOf, paceFor, withPage, withPages, writePage, writeSheet, type Doc } from '../document';
+import { formatPages, parsePages } from '../edit/pages';
 import type { Alphabet } from '../hand/alphabet';
 import type { Layout } from '../hand/store';
 import { createHand, type Style } from '../hand/write';
 import type { Texts } from '../i18n';
 import { SIZES } from '../notebook/paper';
 import { storyOf } from '../notebook/story';
-import { writeNotebook, writePdf } from '../pdf/export';
+import { writeImages, writeNotebook, writePdf, type PageImage } from '../pdf/export';
 import { height } from '../scene/geometry';
 import type { Entry } from '../scene/inventory';
 import { svgPath } from '../scene/svg';
 import { ASSETS, download } from './browser';
+import type { EditSpot } from './EditDialog';
 import type { Spot } from './FixDialog';
 import { Group, type Tab } from './Group';
 import { Handwriting } from './Handwriting';
 import { Icon, type IconName } from './Icon';
 import { Notebook, Pages, Preview, type View } from './Pages';
-import { partId, Parts, partsOf } from './Parts';
+import { partId, Parts, partsOf, type Part } from './Parts';
+import { drawPicture, pagePictures, sheetPictures } from './raster';
 import { doubtfulSpots, ScanCard } from './ScanCard';
-import { loadFixDialog, useScan } from './useScan';
+import { useTexture } from './texture';
+import { useEdits } from './useEdits';
+import { loadEditDialog, loadFixDialog, useScan } from './useScan';
+import { zip } from './zip';
 
 export { openDocument } from '../document';
 
 const FixDialog = lazy(loadFixDialog);
+const EditDialog = lazy(loadEditDialog);
 const PAPERS = ['lined', 'squared', 'plain'] as const;
 const INKS = ['#1b2f7a', '#17181c', '#1f56c4', null] as const;
 const spotKey = ({ page, id }: Spot) => `${page}/${id}`;
@@ -56,12 +63,19 @@ export function Work({ doc, file, onDoc, entries, alphabet, style, onStyle, layo
   const scan = useScan(doc, file, ASSETS, (page) => onDoc((old) => withPage(old, page)));
   /** Düzeltilen yer; sırayla bakılıyorsa bu turda bakılmış olanlar `seen` içindedir. */
   const [fixing, setFixing] = useState<{ spot: Spot; seen: ReadonlySet<string> | null } | null>(null);
+  const edits = useEdits(doc, file, onDoc);
+  /** PDF'te dokunulan kelime. */
+  const [editing, setEditing] = useState<EditSpot | null>(null);
+  const edit = useCallback((spot: EditSpot) => setEditing(spot), []);
   const [view, setView] = useState<View>('hand');
-  const [busy, setBusy] = useState(false);
+  /** Hazırlanan dosya; sayfalar resme çevriliyorsa kaçının bittiği. */
+  const [busy, setBusy] = useState<{ kind: 'pdf' | 'images'; done: number; total: number } | null>(null);
   const [failed, setFailed] = useState(false);
   const scanned = doc.pages.some((p) => p.scan);
   /** Telefonda açık olan sekme. Taranmış PDF önce okunmalı, o yüzden onun sekmesiyle başlar. */
-  const [tab, setTab] = useState<Tab | null>(scanned ? 'scan' : null);
+  const [picked, setTab] = useState<Tab | null>(scanned ? 'scan' : null);
+  // Seçilen sayfalar arasında taranmış olan kalmadıysa onun sekmesi de yoktur.
+  const tab = picked === 'scan' && !scanned ? null : picked;
   // Yeni açılan bölüm, öncekinin kaydırıldığı yerden değil başından görünür.
   const side = useRef<HTMLElement>(null);
   const drawingOpen = drawing !== null;
@@ -74,6 +88,12 @@ export function Work({ doc, file, onDoc, entries, alphabet, style, onStyle, layo
   // Hiç okunmamış taramada deftere yazılacak bir şey yoktur; sayfaların kendisi görünür.
   const empty = entries.length === 0;
   const notebook = arranged.notebook && !empty;
+  const texture = useTexture(arranged.aged);
+  // Pencere açıldığında bekletmesin diye dizgi önceden iner.
+  useEffect(() => {
+    const timer = setTimeout(() => void loadEditDialog().catch(() => {}), 1500);
+    return () => clearTimeout(timer);
+  }, []);
   const spots = doubtfulSpots(doc);
   const queue = fixing?.seen ? [fixing.spot, ...spots.filter((s) => spotKey(s) !== spotKey(fixing.spot) && !fixing.seen!.has(spotKey(s)))] : null;
   /** Sıradaki şüpheli yere geçer; kalmadıysa pencere kapanır. */
@@ -82,37 +102,56 @@ export function Work({ doc, file, onDoc, entries, alphabet, style, onStyle, layo
     setFixing(fixing?.seen && next ? { spot: next, seen: new Set([...fixing.seen, spotKey(fixing.spot)]) } : null);
   }
 
-  async function save() {
-    setBusy(true);
+  async function save(kind: 'pdf' | 'images') {
+    const name = `${doc.name.replace(/\.pdf$/i, '')}${notebook ? t.notebook.suffix : t.result.suffix}`;
+    setBusy({ kind, done: 0, total: 0 });
     setFailed(false);
     // Düğmenin "hazırlanıyor" hâli çizilsin diye tarayıcıya sıra verilir.
     await new Promise((resolve) => setTimeout(resolve, 30));
     try {
-      const background = await backgroundOf(doc);
-      const data = notebook
-        ? await writeNotebook(
-            background,
-            doc.pages.map((page) => page.transform),
-            sheets.map((sheet) => ({ placed: writeSheet(sheet, hand), clips: sheet.clips })),
-            arranged.paper,
-          )
-        : await writePdf(
-            background,
-            doc.pages.map((page) => ({ transform: page.transform, placed: writePage(page, hand) })),
-          );
-      download(data as Uint8Array<ArrayBuffer>, 'application/pdf', `${doc.name.replace(/\.pdf$/i, '')}${notebook ? t.notebook.suffix : t.result.suffix}.pdf`);
+      if (kind === 'images' || arranged.aged) {
+        const pictures = notebook ? sheetPictures(doc, sheets, arranged.paper, hand) : pagePictures(doc, hand);
+        const pages: PageImage[] = [];
+        for (const picture of pictures) {
+          setBusy({ kind, done: pages.length, total: pictures.length });
+          pages.push(await drawPicture(picture(), arranged.aged));
+        }
+        if (kind === 'pdf') download((await writeImages(pages)) as Uint8Array<ArrayBuffer>, 'application/pdf', `${name}.pdf`);
+        else if (pages.length === 1) download(pages[0]!.jpeg, 'image/jpeg', `${name}.jpg`);
+        else {
+          const number = (i: number) => String(notebook ? i + 1 : doc.pages[i]!.number).padStart(String(notebook ? pages.length : doc.all.length).length, '0');
+          download(zip(pages.map((page, i) => ({ name: `${name}-${number(i)}.jpg`, data: page.jpeg }))), 'application/zip', `${name}.zip`);
+        }
+      } else {
+        const background = await backgroundOf(doc);
+        const data = notebook
+          ? await writeNotebook(
+              background,
+              doc.pages.map((page) => page.transform),
+              sheets.map((sheet) => ({ placed: writeSheet(sheet, hand), clips: sheet.clips })),
+              arranged.paper,
+            )
+          : await writePdf(
+              background,
+              doc.pages.map((page) => ({ transform: page.transform, placed: writePage(page, hand) })),
+            );
+        download(data as Uint8Array<ArrayBuffer>, 'application/pdf', `${name}.pdf`);
+      }
     } catch (error) {
       console.error(error);
       setFailed(true);
     }
-    setBusy(false);
+    setBusy(null);
   }
+  const progress = busy && busy.total > 1 ? t.output.making(busy.done, busy.total) : t.result.saving;
+  const saving = busy?.kind === 'pdf' ? progress : t.result.save;
 
   const tabs: [Tab, IconName, string][] = [
     ...(scanned ? [['scan', 'scan', t.scan.tab] as [Tab, IconName, string]] : []),
     ['letters', 'letters', t.letters.tab],
     ['layout', 'layout', t.notebook.tab],
     ['pen', 'pen', t.result.title],
+    ['output', 'output', t.output.title],
   ];
 
   return (
@@ -124,12 +163,12 @@ export function Work({ doc, file, onDoc, entries, alphabet, style, onStyle, layo
         </button>
         <div className="doc">
           <h1 className="file">{doc.name}</h1>
-          <p>{t.result.summary(doc.pages.length, entries.length)}</p>
+          <p>{t.result.summary(doc.pages.length, doc.all.length, entries.length)}</p>
         </div>
         {actions}
-        <button className="button save-pdf" aria-label={busy ? t.result.saving : t.result.save} onClick={() => void save()} disabled={busy || empty}>
+        <button className="button save-pdf" aria-label={saving} onClick={() => void save('pdf')} disabled={busy !== null || empty}>
           <Icon name="save" />
-          <span>{busy ? t.result.saving : t.result.save}</span>
+          <span>{saving}</span>
         </button>
       </header>
 
@@ -141,14 +180,27 @@ export function Work({ doc, file, onDoc, entries, alphabet, style, onStyle, layo
               {letters}
             </Group>
             <LayoutSettings layout={layout} onLayout={onLayout} t={t}>
+              {doc.all.length > 1 && <PageChoice doc={doc} onChoose={(numbers) => onDoc((old) => withPages(old, numbers))} t={t} />}
               {notebook && layout.notebook && (
                 <>
                   <p className="count">{t.notebook.pages(sheets.length)}</p>
-                  <PartsFold list={list} t={t} />
+                  <PartsFold list={list} numbers={doc.pages.map((p) => p.number)} t={t} />
                 </>
               )}
             </LayoutSettings>
             <PenSettings style={style} onStyle={onStyle} t={t} />
+            <Group tab="output" title={t.output.title}>
+              <label className="choice">
+                <input type="checkbox" checked={layout.aged} onChange={(e) => onLayout({ ...layout, aged: e.target.checked })} />
+                {t.output.aged}
+              </label>
+              <p>{t.output.agedHint}</p>
+              <button className="button second wide" onClick={() => void save('images')} disabled={busy !== null || empty}>
+                <Icon name="output" />
+                {busy?.kind === 'images' ? progress : t.output.images}
+              </button>
+              {(notebook ? sheets.length : doc.pages.length) > 1 && <p>{t.output.imagesHint}</p>}
+            </Group>
           </>
         )}
       </aside>
@@ -159,10 +211,20 @@ export function Work({ doc, file, onDoc, entries, alphabet, style, onStyle, layo
           {empty && !scanned && <p className="warn">{t.noText}</p>}
           <Unknown entries={entries} t={t} />
         </div>
+        {view === 'hand' && doc.pages.some((p) => !p.scan && p.printed.glyphs.length > 0) && (
+          <p className="tip">
+            {edits.count > 0 ? t.edit.count(edits.count) : t.edit.hint}
+            {edits.count > 0 && (
+              <button className="plain" onClick={edits.undo}>
+                {t.edit.undo}
+              </button>
+            )}
+          </p>
+        )}
         {notebook && view === 'hand' ? (
-          <Notebook doc={doc} sheets={sheets} paper={arranged.paper} hand={hand} t={t} />
+          <Notebook doc={doc} sheets={sheets} paper={arranged.paper} hand={hand} texture={texture} onEdit={edit} t={t} />
         ) : (
-          <Pages doc={doc} hand={hand} view={view} onFix={(spot) => setFixing({ spot, seen: null })} t={t} />
+          <Pages doc={doc} hand={hand} view={view} texture={texture} onFix={(spot) => setFixing({ spot, seen: null })} onEdit={edit} t={t} />
         )}
       </Preview>
 
@@ -176,6 +238,21 @@ export function Work({ doc, file, onDoc, entries, alphabet, style, onStyle, layo
         ))}
       </nav>
 
+      {editing && (
+        <Suspense>
+          <EditDialog
+            doc={doc}
+            spot={editing}
+            hand={hand}
+            t={t}
+            onChange={(page, changed) => {
+              void edits.change(page, changed);
+              setEditing(null);
+            }}
+            onClose={() => setEditing(null)}
+          />
+        </Suspense>
+      )}
       {fixing && (
         <Suspense>
           <FixDialog
@@ -201,19 +278,16 @@ export function Work({ doc, file, onDoc, entries, alphabet, style, onStyle, layo
 
 /** Defter düzeni: bölümlerin sırası, çıkarılanlar ve bunlardan dizilen sayfalar. */
 function useNotebook(doc: Doc, alphabet: Alphabet, { notebook, paper }: Layout) {
-  const story = useMemo(() => (notebook ? storyOf(doc.pages.map((p) => p.scene)) : null), [doc, notebook]);
+  const story = useMemo(() => (notebook ? storyOf(doc.pages.map((p) => p.scene), doc.pages.map((p) => p.number)) : null), [doc, notebook]);
   const pace = useMemo(() => (story ? paceFor(story, alphabet) : 1), [story, alphabet]);
   const initial = useMemo(() => partsOf(story?.blocks ?? []), [story]);
-  /** Kullanıcının değiştirdiği sıra ve çıkardıkları; dokunmadıysa null. */
+  /** Kullanıcının değiştirdiği sıra; dokunmadıysa null. */
   const [order, setOrder] = useState<readonly string[] | null>(null);
-  const [chosen, setChosen] = useState<ReadonlySet<string> | null>(null);
-  const parts = useMemo(() => {
-    if (!order) return initial;
-    const known = new Map(initial.map((part) => [partId(part), part]));
-    return order.flatMap((id) => (known.has(id) ? [known.get(id)!] : []));
-  }, [initial, order]);
+  /** Kullanıcının çıkardığı (true) ya da geri aldığı (false) bölümler. */
+  const [chosen, setChosen] = useState<ReadonlyMap<string, boolean>>(new Map());
+  const parts = useMemo(() => (order ? inOrder(initial, order) : initial), [initial, order]);
   // Sayfa numarası ve yinelenen başlıklar baştan çıkarılmıştır ama listede görünür.
-  const skipped = useMemo(() => chosen ?? new Set(initial.filter((part) => part[0]!.extra).map(partId)), [initial, chosen]);
+  const skipped = useMemo(() => new Set(initial.filter((part) => chosen.get(partId(part)) ?? part[0]!.extra).map(partId)), [initial, chosen]);
   const sheets = useMemo(
     () => (story ? notebookOf({ story, pace }, parts.filter((part) => !skipped.has(partId(part))).flat(), paper) : []),
     [story, pace, parts, skipped, paper],
@@ -223,7 +297,7 @@ function useNotebook(doc: Doc, alphabet: Alphabet, { notebook, paper }: Layout) 
     list: {
       parts,
       skipped,
-      changed: order !== null || chosen !== null,
+      changed: order !== null || chosen.size > 0,
       onMove(index: number, by: -1 | 1) {
         const ids = parts.map(partId);
         const [id] = ids.splice(index, 1);
@@ -231,28 +305,72 @@ function useNotebook(doc: Doc, alphabet: Alphabet, { notebook, paper }: Layout) 
         setOrder(ids);
       },
       onSkip(id: string, skip: boolean) {
-        const next = new Set(skipped);
-        if (skip) next.add(id);
-        else next.delete(id);
-        setChosen(next);
+        setChosen(new Map(chosen).set(id, skip));
       },
       onReset() {
         setOrder(null);
-        setChosen(null);
+        setChosen(new Map());
       },
     },
   };
 }
 
-function PartsFold({ list, t }: { list: ReturnType<typeof useNotebook>['list']; t: Texts }) {
+/** Bölümleri kullanıcının sırasına dizer. Sırada adı geçmeyen (sonradan seçilen sayfanınki gibi) kendinden öncekinin ardına girer, kaybolmaz. */
+function inOrder(parts: Part[], order: readonly string[]): Part[] {
+  const known = new Map(parts.map((part) => [partId(part), part]));
+  const out = order.flatMap((id) => (known.has(id) ? [known.get(id)!] : []));
+  const placed = new Set(out);
+  parts.forEach((part, i) => {
+    if (placed.has(part)) return;
+    out.splice(i === 0 ? 0 : out.indexOf(parts[i - 1]!) + 1, 0, part);
+    placed.add(part);
+  });
+  return out;
+}
+
+function PartsFold({ list, ...rest }: { list: ReturnType<typeof useNotebook>['list']; numbers: number[]; t: Texts }) {
+  const { t } = rest;
   const [editing, setEditing] = useState(false);
   return (
     <>
       <button className="plain flush fold" aria-expanded={editing} onClick={() => setEditing(!editing)}>
         {t.notebook.parts}
       </button>
-      {editing && <Parts {...list} t={t} />}
+      {editing && <Parts {...list} {...rest} />}
     </>
+  );
+}
+
+/** Hangi sayfaların çevrileceği; `1-3, 7` gibi yazılır. */
+function PageChoice({ doc, onChoose, t }: { doc: Doc; onChoose: (numbers: number[]) => void; t: Texts }) {
+  const total = doc.all.length;
+  const all = doc.all.map((p) => p.number);
+  const shown = doc.pages.length === total ? '' : formatPages(doc.pages.map((p) => p.number));
+  const [text, setText] = useState(shown);
+  const [bad, setBad] = useState(false);
+  function apply() {
+    const numbers = text.trim() === '' ? all : parsePages(text, total);
+    setBad(!numbers);
+    if (!numbers) return;
+    setText(numbers.length === total ? '' : formatPages(numbers));
+    if (formatPages(numbers) !== formatPages(doc.pages.map((p) => p.number))) onChoose(numbers);
+  }
+  return (
+    <form
+      className="which"
+      onSubmit={(e) => {
+        e.preventDefault();
+        apply();
+      }}
+    >
+      <label>
+        {t.notebook.which}
+        <input type="text" value={text} placeholder={t.notebook.whichAll(total)} enterKeyHint="done" autoComplete="off" aria-invalid={bad} aria-describedby="hangi" onChange={(e) => setText(e.target.value)} onBlur={apply} />
+      </label>
+      <small id="hangi" className={bad ? 'warn' : undefined}>
+        {bad ? t.notebook.whichBad(total) : t.notebook.whichHint(total)}
+      </small>
+    </form>
   );
 }
 

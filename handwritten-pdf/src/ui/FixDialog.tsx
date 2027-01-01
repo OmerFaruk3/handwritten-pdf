@@ -5,10 +5,10 @@ import { writeScene } from '../hand/write';
 import type { Texts } from '../i18n';
 import { POINT } from '../scan/pages';
 import type { Piece, ReadPage } from '../scan/read';
-import type { Matrix } from '../scene/geometry';
 import { sceneOf, write, type Written } from '../scan/scene';
 import { neat } from '../scan/tex';
-import { paintInk } from './ink-view';
+import { paintInk, shiftInk } from './ink-view';
+import { ReadingField } from './ReadingField';
 
 /** Taranmış sayfadaki bir parçanın yeri. */
 export interface Spot {
@@ -30,32 +30,9 @@ interface Props {
   onClose: () => void;
 }
 
-/** LaTeX bilmeyen de sık geçenleri ekleyebilsin: düğmenin yazısı, eklenen metin, imlecin geri gideceği yer. */
-const INSERTS: [string, string, number][] = [
-  ['x²', '^{}', 1],
-  ['x₁', '_{}', 1],
-  ['a⁄b', '\\frac{}{}', 3],
-  ['√', '\\sqrt{}', 1],
-  ['∑', '\\sum_{}^{}', 4],
-  ['∫', '\\int_{}^{}', 4],
-  ['≤', '\\leq ', 0],
-  ['≥', '\\geq ', 0],
-  ['≠', '\\neq ', 0],
-  ['→', '\\to ', 0],
-  ['∞', '\\infty ', 0],
-  ['∈', '\\in ', 0],
-  ['∂', '\\partial ', 0],
-  ['α', '\\alpha ', 0],
-  ['β', '\\beta ', 0],
-  ['θ', '\\theta ', 0],
-  ['λ', '\\lambda ', 0],
-  ['π', '\\pi ', 0],
-];
-
 /** Bir parçanın okunuşunu düzeltme: taranmış hâli, yazılacak hâli ve metni. */
 export function FixDialog({ doc, spot, hand, queue, seen, t, onChange, onSkip, onClose }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
-  const field = useRef<HTMLTextAreaElement>(null);
   const read = doc.pages.find((p) => p.number === spot.page)!.scan!.read!;
   const piece = read.pieces.find((p) => p.id === spot.id)!;
   const [kind, setKind] = useState(piece.kind);
@@ -71,18 +48,6 @@ export function FixDialog({ doc, spot, hand, queue, seen, t, onChange, onSkip, o
     element.showModal();
     return () => element.close();
   }, []);
-
-  function insert(text: string, back: number) {
-    const input = field.current!;
-    const [from, to] = [input.selectionStart, input.selectionEnd];
-    setValue(value.slice(0, from) + text + value.slice(to));
-    const at = from + text.length - back;
-    // İmleç, React yeni metni yazdıktan sonra yerleşir.
-    requestAnimationFrame(() => {
-      input.focus();
-      input.setSelectionRange(at, at);
-    });
-  }
 
   return (
     <dialog
@@ -105,36 +70,7 @@ export function FixDialog({ doc, spot, hand, queue, seen, t, onChange, onSkip, o
       <p>{t.scan.after}</p>
       <Preview read={read} draft={draft} written={written} hand={hand} />
       {value.trim() !== '' && !written && <p className="warn">{kind === 'formula' ? t.scan.badFormula : t.scan.badWord}</p>}
-      <fieldset>
-        <legend>{t.scan.kind}</legend>
-        {(['word', 'formula'] as const).map((k) => (
-          <label key={k} className="choice">
-            <input type="radio" name="kind" checked={kind === k} onChange={() => setKind(k)} />
-            {t.scan.kinds[k]}
-          </label>
-        ))}
-      </fieldset>
-      <label className="text">
-        {kind === 'formula' ? t.scan.latex : t.scan.text}
-        <textarea
-          ref={field}
-          rows={kind === 'formula' ? 4 : 1}
-          value={value}
-          spellCheck={false}
-          autoCapitalize="off"
-          autoCorrect="off"
-          onChange={(e) => setValue(kind === 'word' ? e.target.value.replaceAll('\n', ' ') : e.target.value)}
-        />
-      </label>
-      {kind === 'formula' && (
-        <div className="inserts">
-          {INSERTS.map(([label, text, back]) => (
-            <button key={label} aria-label={t.scan.insert(label)} onClick={() => insert(text, back)}>
-              {label}
-            </button>
-          ))}
-        </div>
-      )}
+      <ReadingField kind={kind} value={value} onKind={setKind} onValue={setValue} t={t} />
       <div className="row">
         <button className="button" disabled={!written} onClick={() => onChange(spot.page, draft)}>
           {touched ? (queue ? t.scan.saveNext : t.scan.save) : queue ? t.scan.rightNext : t.scan.right}
@@ -205,27 +141,8 @@ function Preview({ read, draft, written, hand }: { read: ReadPage; draft: Piece;
     [element.width, element.height] = [view.width * 2, view.height * 2];
     if (!written) return;
     const scene = sceneOf({ ...read, pieces: [draft], figures: [], strokes: [] }, new Map([[draft.id, written]]), POINT);
-    const [dx, dy] = [-view.x0 * POINT, -view.y0 * POINT];
-    const moved = writeScene(scene, hand, 1).map((p) => {
-      if (!p.stamp) return { ...p, path: shift(p.path, dx, dy) };
-      const [a, b, c, d, e, f] = p.matrix;
-      return { ...p, matrix: [a, b, c, d, e + dx, f + dy] as Matrix };
-    });
-    paintInk(element, moved, 2 / POINT);
+    const [dx, dy] = [-view.x0 * POINT, -view.y0 * POINT] as const;
+    paintInk(element, shiftInk(writeScene(scene, hand, 1), dx, dy), 2 / POINT);
   }, [read, draft, written, hand]);
   return <canvas ref={canvas} className="strip" style={sizeOf(read, draft)} />;
-}
-
-/** Yolu kaydırır; sayılar komuttan sonra x, y çiftleri hâlinde gelir. */
-function shift(path: number[], dx: number, dy: number): number[] {
-  const out = [...path];
-  for (let i = 0; i < out.length; ) {
-    const count = [2, 2, 6, 4, 0][out[i++]!]!;
-    for (let k = 0; k < count; k += 2) {
-      out[i + k]! += dx;
-      out[i + k + 1]! += dy;
-    }
-    i += count;
-  }
-  return out;
 }

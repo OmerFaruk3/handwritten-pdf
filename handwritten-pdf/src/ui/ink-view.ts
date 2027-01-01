@@ -18,11 +18,16 @@ function toPath2D(path: number[]): Path2D {
   return out;
 }
 
-/** El yazısını tuvale çizer. `scale`: bir puntonun kaç nokta olduğu. */
+/** El yazısını boş tuvale çizer. `scale`: bir puntonun kaç nokta olduğu. */
 export function paintInk(canvas: HTMLCanvasElement, placed: Placed[], scale: number) {
   const context = canvas.getContext('2d')!;
   context.setTransform(1, 0, 0, 1, 0, 0);
   context.clearRect(0, 0, canvas.width, canvas.height);
+  addInk(context, placed, scale);
+}
+
+/** El yazısını tuvaldekinin üstüne çizer. */
+export function addInk(context: CanvasRenderingContext2D, placed: Placed[], scale: number) {
   for (const item of placed) {
     context.fillStyle = item.color;
     if (item.stamp) {
@@ -36,6 +41,28 @@ export function paintInk(canvas: HTMLCanvasElement, placed: Placed[], scale: num
       context.fill(toPath2D(item.path));
     }
   }
+}
+
+/** Yazıyı sayfada kaydırır. */
+export const shiftInk = (placed: Placed[], dx: number, dy: number): Placed[] =>
+  placed.map((p) => {
+    if (!p.stamp) return { ...p, path: shift(p.path, dx, dy) };
+    const [a, b, c, d, e, f] = p.matrix;
+    return { ...p, matrix: [a, b, c, d, e + dx, f + dy] };
+  });
+
+/** Yolu kaydırır; sayılar komuttan sonra x, y çiftleri hâlinde gelir. */
+function shift(path: number[], dx: number, dy: number): number[] {
+  const out = [...path];
+  for (let i = 0; i < out.length; ) {
+    const count = [2, 2, 6, 4, 0][out[i++]!]!;
+    for (let k = 0; k < count; k += 2) {
+      out[i + k]! += dx;
+      out[i + k + 1]! += dy;
+    }
+    i += count;
+  }
+  return out;
 }
 
 /** Çizimin SVG yolu; 1 em = 100 birim. */

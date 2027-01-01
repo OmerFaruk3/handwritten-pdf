@@ -1,5 +1,6 @@
 import { apply, Draw } from './geometry.ts';
-import type { Mark } from './read.ts';
+import type { Glyph } from './merge.ts';
+import type { Mark, Rule } from './read.ts';
 
 /** Karakterin PDF'teki dış hattı, sayfa koordinatlarında SVG yolu olarak. */
 export function svgPath(outline: Mark['outline']): string {
@@ -22,4 +23,11 @@ export function svgPath(outline: Mark['outline']): string {
     }
   }
   return out.join('');
+}
+
+/** Basılı yazının bir parçası, çizgileriyle birlikte. Kökün üst çizgisi sembolün dış hattında yoktur, ayrıca eklenir. */
+export function printPath(glyphs: Glyph[], rules: Rule[]): string {
+  const bars = glyphs.flatMap(({ barFrom, box, size }) => (barFrom === undefined ? [] : [{ x0: barFrom - 0.02 * size, y0: box.y0, x1: box.x1, y1: box.y0 + 0.04 * size }]));
+  const lines = [...rules.map((r) => r.box), ...bars].map(({ x0, y0, x1, y1 }) => `M${x0} ${y0}H${x1}V${y1}H${x0}Z`);
+  return svgPath(glyphs.flatMap((g) => g.tied ?? g.outline)) + lines.join('');
 }

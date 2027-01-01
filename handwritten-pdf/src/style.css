@@ -687,7 +687,8 @@ footer a {
 .work[data-tab='scan'] .group.scan,
 .work[data-tab='letters'] .group.letters,
 .work[data-tab='layout'] .group.layout,
-.work[data-tab='pen'] .group.pen {
+.work[data-tab='pen'] .group.pen,
+.work[data-tab='output'] .group.output {
   display: block;
 }
 
@@ -1058,6 +1059,134 @@ legend {
   }
 }
 
+/* ─── Sayfa seçme ve yazılar ─── */
+
+input[type='text'] {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.4rem 0.7rem;
+  border: 1.5px solid #b6bfd6;
+  border-radius: 0.5rem;
+  background: var(--paper);
+  color: var(--ink);
+  /* iPhone, yazısı bundan küçük kutuya dokununca sayfayı büyütür. */
+  font-size: 1rem;
+}
+
+input[aria-invalid='true'] {
+  border-color: #a01818;
+}
+
+.which {
+  margin-top: 1.1rem;
+}
+
+.which label,
+.ask label {
+  display: grid;
+  gap: 0.4rem;
+  font-weight: 600;
+}
+
+.which input,
+.ask input {
+  font-weight: 400;
+}
+
+.which small {
+  display: block;
+  margin-top: 0.3rem;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.which small.warn {
+  color: #a01818;
+}
+
+.writings {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-bottom: 0.9rem;
+}
+
+/* Ekleme düğmesi son yazının hemen yanında dursun. */
+.writings fieldset {
+  display: contents;
+}
+
+.writings label {
+  position: relative;
+  max-width: 100%;
+}
+
+.writings input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.writings span,
+.writings button {
+  display: grid;
+  align-items: center;
+  box-sizing: border-box;
+  min-height: 2.5rem;
+  padding: 0.3rem 0.9rem;
+  border: 1.5px solid #b6bfd6;
+  border-radius: 2rem;
+  background: none;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.writings button {
+  padding-inline: 0.55rem;
+  cursor: pointer;
+}
+
+.writings input:checked + span {
+  border-color: var(--blue);
+  background: var(--blue);
+  color: #fff;
+}
+
+.writings input:focus-visible + span {
+  outline: 3px solid #f2a900;
+  outline-offset: 2px;
+}
+
+.ask {
+  margin-bottom: 1rem;
+  padding: 0.9rem 1rem;
+  border-radius: 0.6rem;
+  background: var(--soft);
+}
+
+.ask .row {
+  margin-top: 0.75rem;
+}
+
+.button.danger {
+  border-color: #a01818;
+  background: #a01818;
+}
+
+.button.danger:hover:not(:disabled) {
+  background: #861212;
+}
+
+.wide {
+  width: 100%;
+  margin-top: 0.75rem;
+}
+
 /* ─── Defterin bölümleri ─── */
 
 .count {
@@ -1153,11 +1282,22 @@ legend {
 }
 
 .page > *,
-.page > [role='img'] > * {
+.leaf > *,
+.leaf > [role='img'] > * {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
+}
+
+/* Kâğıdın dokusu en üstte durur, yarı saydamdır; eğilen sayfanın köşeleri dışarı taşmaz. */
+.page:has(> .grain) {
+  overflow: hidden;
+}
+
+.grain {
+  background-size: 100% 100%;
+  pointer-events: none;
 }
 
 /* Sayfanın beyaz zemini alttaki tuvalde; el yazısı üstte saydam durur. */
@@ -1257,6 +1397,41 @@ path {
   background: rgb(255 201 40 / 50%);
 }
 
+/* Kullanıcının değiştirdiği ve sildiği yerler yalnızca ekranda işaretlidir, inen dosyada değil. */
+.pieces .edited {
+  border-bottom: 2px solid #6f8fe0;
+  border-radius: 0;
+}
+
+.pieces .removed {
+  min-width: 4px;
+  border-radius: 1px;
+  background: rgb(217 70 63 / 55%);
+}
+
+.pieces .removed:hover {
+  background: var(--red);
+}
+
+/* İnce işarete parmakla da dokunulabilsin. */
+.pieces .removed::after {
+  content: '';
+  position: absolute;
+  inset: -2px -8px;
+}
+
+.tip {
+  box-sizing: border-box;
+  width: min(100cqi - 1.5rem, 50rem);
+  margin: 0;
+  text-align: center;
+  font-size: 0.95rem;
+}
+
+.tip .plain {
+  padding-block: 0.15rem;
+}
+
 .draw.fix {
   height: fit-content;
   max-height: 100dvh;
@@ -1273,6 +1448,41 @@ path {
   margin: 0.25rem 0 0;
   border: 1px solid #d5dbe8;
   border-radius: 0.4rem;
+}
+
+/* PDF'teki satır; her kelimesi bir düğmedir. */
+.line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  max-height: 30dvh;
+  margin-top: 0.4rem;
+  overflow-y: auto;
+}
+
+.line button {
+  display: grid;
+  align-items: center;
+  min-width: 1.75rem;
+  max-width: 100%;
+  min-height: 2.5rem;
+  padding: 0.25rem 0.3rem;
+  border: 1.5px solid var(--line);
+  border-radius: 0.4rem;
+  background: none;
+  color: var(--ink);
+  justify-items: center;
+  cursor: pointer;
+}
+
+.line button[aria-pressed='true'] {
+  border-color: var(--blue);
+  background: #dfe6fb;
+  box-shadow: inset 0 0 0 0.5px var(--blue);
+}
+
+.line svg {
+  max-width: 100%;
 }
 
 .fix fieldset {

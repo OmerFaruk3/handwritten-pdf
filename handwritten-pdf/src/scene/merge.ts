@@ -8,6 +8,10 @@ export interface Glyph extends Mark {
   barFrom?: number;
   /** Taranmış sayfada tek formül olarak okunan semboller aynı numarayı taşır; satırlara bölünmezler. */
   unit?: number;
+  /** Yalnızca bitişik basılmış harflerin (`ﬁ`) ilkinde: hepsinin PDF'teki ortak dış hattı. Tek harfin örneği olamaz, bu yüzden `outline` boştur. */
+  tied?: Mark['outline'];
+  /** Başka yere taşınmış sembolün aslı; defterdeki kelimenin PDF'teki yeri bununla bulunur. */
+  from?: Glyph;
 }
 
 export interface Scene {
@@ -317,6 +321,6 @@ function splitLigature(glyph: Glyph): Glyph[] {
     const x0 = x;
     x += (width(glyph.box) * share[i]!) / sum;
     const end = i < letters.length - 1 ? x : glyph.origin[0] + glyph.advance;
-    return { ...glyph, sym, box: { ...glyph.box, x0, x1: x }, origin: [x0, glyph.origin[1]], advance: end - x0, outline: [] };
+    return { ...glyph, sym, box: { ...glyph.box, x0, x1: x }, origin: [x0, glyph.origin[1]], advance: end - x0, outline: [], ...(i === 0 && { tied: glyph.outline }) };
   });
 }

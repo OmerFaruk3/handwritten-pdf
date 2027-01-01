@@ -1,3 +1,4 @@
+import { rewrite, type Edit } from './edit/rewrite.ts';
 import type { Alphabet } from './hand/alphabet.ts';
 import { DEFAULT_STYLE } from './hand/store.ts';
 import { createHand, paceOf, writeScene, type Hand, type Placed } from './hand/write.ts';
@@ -18,7 +19,11 @@ import { readScene } from './scene/read.ts';
 
 export interface DocPage {
   number: number;
+  /** El yazısına çevrilecek olan: PDF'teki yazı, kullanıcının düzeltmeleriyle. */
   scene: Scene;
+  /** PDF'teki yazının kendisi. */
+  printed: Scene;
+  edits: readonly Edit[];
   transform: Matrix;
   original: PDFPageProxy;
   /** Aynı sayfanın yazısı silinmiş hâli; el yazısı bunun üstüne gelir. */
@@ -36,7 +41,10 @@ export interface Scan {
 
 export interface Doc {
   name: string;
+  /** Çevrilecek sayfalar; kullanıcı seçmediyse hepsi. */
   pages: DocPage[];
+  /** PDF'in bütün sayfaları. */
+  all: DocPage[];
   /** Yazısı silinmiş PDF dosyası. */
   background: Uint8Array;
   /** Belgeyle birlikte kapatılacak pdf.js belgeleri. */
@@ -55,7 +63,7 @@ export async function openDocument(
   const encodings = await readEncodings(data);
   // pdf.js verilen belleği devraldığı için kopyası gönderilir.
   const original = await openPdf(data.slice(), assets);
-  const read: Omit<DocPage, 'background' | 'scan'>[] = [];
+  const read: Pick<DocPage, 'number' | 'scene' | 'transform' | 'original'>[] = [];
   for (let n = 1; n <= original.numPages && !cancelled(); n++) {
     const page = await original.getPage(n);
     const scene = mergeScene(await readScene(page, encodings));
@@ -79,10 +87,11 @@ export async function openDocument(
     const rules = scene.rules.filter((r) => gone.includes(r));
     const graphics = [...scene.graphics, ...scene.allRules.filter((r) => !gone.includes(r)).map(({ box }) => ({ box, panel: false }))];
     const scan = isScanned(scene) ? { read: null, written: new Map(), background: null } : null;
-    pages.push({ ...page, scene: { ...scene, rules, graphics }, background: await blank.getPage(page.number), scan });
+    const printed = { ...scene, rules, graphics };
+    pages.push({ ...page, scene: printed, printed, edits: [], background: await blank.getPage(page.number), scan });
   }
   const opened = new Set([original, blank]);
-  return { name: file.name, pages, background, opened, close: () => opened.forEach((d) => void d.loadingTask.destroy()) };
+  return { name: file.name, pages, all: pages, background, opened, close: () => opened.forEach((d) => void d.loadingTask.destroy()) };
 }
 
 /** Henüz okunmamış taranmış sayfalar. */
@@ -92,12 +101,15 @@ export const unreadPages = (doc: Doc) => doc.pages.filter((p) => p.scan && !p.sc
 export async function scannedPage(doc: Doc, number: number, read: ReadPage, assets: string): Promise<DocPage> {
   // Formül dizgisi büyüktür, yalnızca taranmış sayfada iner.
   const { sceneOf, write } = await import('./scan/scene.ts');
-  const old = doc.pages.find((p) => p.number === number)!;
+  const old = doc.all.find((p) => p.number === number)!;
   const before = new Map(old.scan?.read?.pieces.map((p) => [p, old.scan!.written.get(p.id)!]));
   const written = new Map(read.pieces.map((p) => [p.id, before.has(p) ? before.get(p)! : write(p)]));
   const scene = sceneOf(read, written, POINT);
   // Hiçbir şey bulunamayan sayfa boş kâğıda çevrilmez, olduğu gibi kalır: belki de resmi açılamamıştır.
-  if (read.pieces.length + read.strokes.length + read.figures.length === 0) return { ...old, scene: { ...scene, width: old.scene.width, height: old.scene.height }, scan: { read, written, background: null } };
+  if (read.pieces.length + read.strokes.length + read.figures.length === 0) {
+    const empty = { ...scene, width: old.scene.width, height: old.scene.height };
+    return { ...old, scene: empty, printed: empty, scan: { read, written, background: null } };
+  }
   const same =
     old.scan?.read && old.scan.read.pieces.every((p, i) => p.id === read.pieces[i]?.id && isImage(p, old.scan!.written) === isImage(read.pieces[i], written));
   let { background } = old;
@@ -108,16 +120,34 @@ export async function scannedPage(doc: Doc, number: number, read: ReadPage, asse
     doc.opened.add(opened);
     background = await opened.getPage(1);
   }
-  return { ...old, scene, transform: [1, 0, 0, -1, 0, scene.height], background, scan: { read, written, background: data } };
+  return { ...old, scene, printed: scene, transform: [1, 0, 0, -1, 0, scene.height], background, scan: { read, written, background: data } };
 }
 
-export const withPage = (doc: Doc, page: DocPage): Doc => ({ ...doc, pages: doc.pages.map((p) => (p.number === page.number ? page : p)) });
+export function withPage(doc: Doc, page: DocPage): Doc {
+  const put = (pages: DocPage[]) => pages.map((p) => (p.number === page.number ? page : p));
+  return { ...doc, pages: put(doc.pages), all: put(doc.all) };
+}
+
+/** Yalnızca verilen numaralı sayfalar çevrilir; öbürleri belgede durur, yeniden seçilebilir. */
+export const withPages = (doc: Doc, numbers: readonly number[]): Doc => ({ ...doc, pages: doc.all.filter((p) => numbers.includes(p.number)) });
+
+/** Sayfanın düzeltmelerini verilenlerle değiştirir. */
+export function withEdits(doc: Doc, number: number, edits: readonly Edit[]): Doc {
+  const page = doc.all.find((p) => p.number === number);
+  // Taranmış sayfanın düzeltmesi başkadır: okunan parçaların kendisi değişir.
+  return !page || page.scan ? doc : withPage(doc, { ...page, edits, scene: rewrite(page.printed, edits) });
+}
 
 const isImage = (piece: Piece, written: Map<number, Written | null>) => piece.verdict !== 'gone' && !written.get(piece.id);
 
-/** İndirilecek PDF'in zemini: yazısı silinmiş belge, taranmış sayfaların yerinde okunmuş hâlleriyle. */
+/** İndirilecek PDF'in zemini: seçilen sayfaların yazısı silinmiş hâli, sırası `doc.pages` ile aynı. */
 export const backgroundOf = (doc: Doc): Promise<Uint8Array> =>
-  replacePages(doc.background, new Map(doc.pages.flatMap((p, i) => (p.scan?.background ? [[i, p.scan.background] as const] : []))));
+  doc.pages.length === doc.all.length && !doc.pages.some((p) => p.scan?.background)
+    ? Promise.resolve(doc.background)
+    : replacePages(
+        doc.background,
+        doc.pages.map((p) => p.scan?.background ?? p.number - 1),
+      );
 
 export const writePage = (page: DocPage, hand: Hand): Placed[] => writeScene(page.scene, hand, page.number);
 

@@ -72,6 +72,20 @@ export async function writeNotebook(background: Uint8Array, transforms: Matrix[]
   return doc.save({ addDefaultPage: false, updateFieldAppearances: false });
 }
 
+/** Resme çevrilmiş sayfa; eni ve boyu punto. */
+export interface PageImage {
+  jpeg: Uint8Array<ArrayBuffer>;
+  width: number;
+  height: number;
+}
+
+/** Her sayfası tek resim olan PDF: taranmış defter gibi. */
+export async function writeImages(pages: PageImage[]): Promise<Uint8Array> {
+  const doc = await PDFDocument.create();
+  for (const { jpeg, width, height } of pages) doc.addPage([width, height]).drawImage(await doc.embedJpg(jpeg), { x: 0, y: 0, width, height });
+  return doc.save({ addDefaultPage: false });
+}
+
 /** Harf çeşitlerini belge boyunca ortak fontlarda toplar ve sayfalara yazar. */
 function inkWriter(doc: PDFDocument) {
   const { context } = doc;

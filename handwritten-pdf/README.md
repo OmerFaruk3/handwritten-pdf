@@ -11,6 +11,10 @@ Neler yapar:
 - Ekranda harf çizme; çizilmeyen sembolleri hazır el yazısıyla tamamlama
 - Yazdırılabilir şablonu doldurup fotoğrafından harfleri alma
 - Her harfi biraz farklı yazma, dağınıklık, kalem ve mürekkep ayarı
+- Özenli ve hızlı gibi birden fazla yazıyı ayrı ayrı saklayıp aralarında geçme
+- Uzun PDF'in yalnızca istenen sayfalarını çevirme
+- Sayfadaki bir kelimeye veya formüle dokunup değiştirme, silme
+- Taranmış kâğıt görünümü; sayfaları resim olarak indirme
 - Taranmış PDF'leri okuyup el yazısına çevirme; emin olunmayan yerleri işaretleme, kelime ve formülleri düzeltme
 
 Taranmış PDF için okuma modelleri (305 MB) ilk kullanımda bir kez iner ve tarayıcıda saklanır. Ayrıntılar: [PLAN.md](PLAN.md).

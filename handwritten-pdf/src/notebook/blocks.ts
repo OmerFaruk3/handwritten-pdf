@@ -60,19 +60,25 @@ interface Line {
   kind: 'text' | 'formula' | 'lines';
 }
 
-/** Tek sütunluk bölgeyi okuma sırasıyla bloklara ayırır. */
-export function blocksOf(region: Region, page: number, body: number): Block[] {
-  const { left, right } = region;
-  // Dipnot çizgisi yazıdan ayrı tutulur, yoksa altındaki ve üstündeki satırı kesir sanırız.
-  const separator = region.rules.find(
+/**
+ * Dipnot çizgisi. Yazıdan ayrı tutulur, yoksa altındaki ve üstündeki satırı kesir sanırız.
+ * `reach`: altındaki yazının ne kadarına bakılacağı; sayfa numarası ayıklanmamışsa yalnızca ilk satırlara.
+ */
+export const separatorOf = ({ glyphs, rules, left, right }: Region, body: number, reach = Infinity) =>
+  rules.find(
     (r) =>
       flat(r) &&
       Math.abs(r.box.x0 - left) < 3 &&
       width(r.box) > 3 * body &&
       width(r.box) < 0.6 * (right - left) &&
-      region.glyphs.some((g) => g.box.y0 > r.box.y1) &&
-      region.glyphs.filter((g) => g.angle === 0 && centerY(g.box) > r.box.y1).every((g) => g.size < 0.95 * body),
+      glyphs.some((g) => g.box.y0 > r.box.y1) &&
+      glyphs.filter((g) => g.angle === 0 && centerY(g.box) > r.box.y1 && centerY(g.box) < r.box.y1 + reach).every((g) => g.size < 0.95 * body),
   );
+
+/** Tek sütunluk bölgeyi okuma sırasıyla bloklara ayırır. */
+export function blocksOf(region: Region, page: number, body: number): Block[] {
+  const { left, right } = region;
+  const separator = separatorOf(region, body);
   const turned = region.glyphs.filter((g) => g.angle !== 0);
   const lines = rowsOf(region.glyphs.filter((g) => g.angle === 0), region.rules.filter((r) => r !== separator)).filter((r) => r.glyphs.length > 0 || r.end).map((row) => lineOf(row, page, region));
   classify(lines, left, right, body);

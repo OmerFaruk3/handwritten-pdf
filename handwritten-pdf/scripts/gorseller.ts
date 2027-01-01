@@ -32,7 +32,7 @@ function picture(file: string, paths: { d: string; color: string }[]) {
 }
 
 picture('ornek-basili.webp', [
-  ...page.scene.glyphs.map((g) => ({ d: svgPath(g.outline), color: '#17181c' })),
+  ...page.scene.glyphs.map((g) => ({ d: svgPath(g.tied ?? g.outline), color: '#17181c' })),
   // Kökün üst çizgisi `rules` içinde yoktur, kök işaretiyle birleşmiştir.
   ...page.scene.allRules.map(({ box }) => ({ d: `M${box.x0} ${box.y0}H${box.x1}V${box.y1}H${box.x0}Z`, color: '#17181c' })),
 ]);

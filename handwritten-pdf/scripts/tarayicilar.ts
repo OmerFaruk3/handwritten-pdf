@@ -112,6 +112,29 @@ try {
       writeFileSync(`${OUT}/${which}-${layout}.pdf`, data);
       check(data.subarray(0, 5).toString() === '%PDF-' && data.length > 100_000, `${ad} indi, ${Math.round(data.length / 1000)} KB`);
     }
+    // Defterdeki bir kelime değiştirilir, sonra taranmış kâğıt görünümüyle resim ve PDF indirilir.
+    await until('document.querySelector(".pieces button")', 'dokunulabilen kelimeler');
+    await run('document.querySelectorAll(".pieces button")[12].click()');
+    await until('document.querySelector("dialog .line")', 'sayfada düzeltme penceresi');
+    await run('document.querySelector("dialog input[name=kind]").click()');
+    await run('const t = document.querySelector("dialog textarea"); Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set.call(t, "değişti"); t.dispatchEvent(new Event("input", { bubbles: true }));');
+    await shot('7-duzelt');
+    await run('document.querySelector("dialog .row .button").click()');
+    await until('document.querySelector(".pieces .edited")', 'düzeltilen kelime');
+    check((await run('return document.querySelectorAll(".pieces .edited").length')) === 1, 'kelime düzeltildi');
+    await show('output');
+    await run('document.querySelector(".output input").click()');
+    await until('document.querySelector(".grain")', 'kâğıt dokusu');
+    await shot('8-kagit-gorunumu');
+    for (const [what, css, start] of [['resim', '.output .button', [0xff, 0xd8]], ['taranmis', '.save-pdf', [0x25, 0x50]]] as const) {
+      await run('window.inen = null; document.querySelector(arguments[0]).click()', css);
+      await until('window.inen', what, 60);
+      const { ad, veri } = await run('const i = window.inen; window.inen = null; return i;');
+      const data = Buffer.from(veri, 'base64');
+      writeFileSync(`${OUT}/${which}-${what}${ad.slice(ad.lastIndexOf('.'))}`, data);
+      // Birden çok sayfa zip olarak iner: PK.
+      check((start.every((b, i) => data[i] === b) || data.subarray(0, 2).toString() === 'PK') && data.length > 100_000, `${ad} indi, ${Math.round(data.length / 1000)} KB`);
+    }
     await show('letters');
     await press(button[3]!);
     await until('document.querySelector(".draw .pad")', 'çizim ekranı');

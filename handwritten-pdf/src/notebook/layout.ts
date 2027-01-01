@@ -20,6 +20,8 @@ export interface NotebookPage {
   number: number;
   scene: Scene;
   clips: Clip[];
+  /** Yazısı hangi kaynak sayfalardan geliyor; sıraları sıfırdan başlar. */
+  sources: number[];
 }
 
 /** Bir defter sayfasındaki yazı ve çizgiler; sahneye çevrilmeyi bekler. */
@@ -27,6 +29,7 @@ interface Sheet {
   glyphs: Glyph[];
   rules: Rule[];
   clips: Clip[];
+  sources: Set<number>;
 }
 
 /** Yerleştirilecek yer: kaçıncı sayfa, son yazının altı ve son taban çizgisi. */
@@ -63,7 +66,7 @@ export function layoutNotebook(blocks: StoryBlock[], paper: Paper, body: number,
   const room = right - left;
   const sheets: Sheet[] = [];
   const sheet = (n: number) => {
-    while (sheets.length <= n) sheets.push({ glyphs: [], rules: [], clips: [] });
+    while (sheets.length <= n) sheets.push({ glyphs: [], rules: [], clips: [], sources: new Set() });
     return sheets[n]!;
   };
   const start = (page: number): Cursor => ({ page, floor: top - pitch, base: top - pitch });
@@ -128,6 +131,7 @@ export function layoutNotebook(blocks: StoryBlock[], paper: Paper, body: number,
     const x = left + (room - width(box) * scale) / 2;
     const [dx, dy] = [x - box.x0 * scale, y - box.y0 * scale];
     const put = (s: Sheet) => {
+      s.sources.add(block.page);
       if (block.clip) s.clips.push({ page: block.page, from: block.clip, x: dx + block.clip.x0 * scale, y: dy + block.clip.y0 * scale, scale });
       for (const strip of block.strips) move(strip, [scale, 0, 0, scale, dx, dy], s);
     };
@@ -152,7 +156,13 @@ export function layoutNotebook(blocks: StoryBlock[], paper: Paper, body: number,
       cursor = seat(cursor, Math.max(ascent, 0.6 * scale * size), Math.max(descent, 0), 0.22);
       const { page, base } = cursor;
       bases.push({ from: strip.base, page, base });
-      items.push({ page, put: (s) => move(strip, [scale, 0, 0, scale, dx, base - strip.base * scale], s) });
+      items.push({
+        page,
+        put: (s) => {
+          s.sources.add(block.page);
+          move(strip, [scale, 0, 0, scale, dx, base - strip.base * scale], s);
+        },
+      });
     }
     for (const number of block.numbers) {
       const near = bases.reduce((a, b) => (Math.abs(b.from - number.base) < Math.abs(a.from - number.base) ? b : a));
@@ -199,6 +209,7 @@ export function layoutNotebook(blocks: StoryBlock[], paper: Paper, body: number,
   return sheets.map((s, i) => ({
     number: i + 1,
     clips: s.clips,
+    sources: [...s.sources],
     scene: { width: PAPER.width, height: PAPER.height, glyphs: s.glyphs, rules: s.rules, allRules: s.rules, graphics: [], total: s.glyphs.length, blank: 0 },
   }));
 }
@@ -285,6 +296,7 @@ function atomOf(tokens: Token[], size: number, pace: number): Atom {
     put: (sheet, from, base) => {
       for (const { token, map, scale, at } of parts) {
         const dy = base - token.base * scale;
+        sheet.sources.add(token.page);
         for (const g of ordered(token.glyphs)) {
           const { x: gx, stretch } = map(g.box);
           const glyph = moved(g, [scale * stretch, 0, 0, scale, from + at + gx * scale - g.box.x0 * scale * stretch, dy]);
@@ -364,7 +376,7 @@ function move(ink: Ink, m: Matrix, sheet: Sheet) {
 }
 
 /** Sembolü döndürmeden taşır ve ölçekler. */
-function moved(g: Glyph, m: Matrix): Glyph {
+export function moved(g: Glyph, m: Matrix): Glyph {
   const [kx, , , ky, dx, dy] = m;
   return {
     ...g,
@@ -372,7 +384,9 @@ function moved(g: Glyph, m: Matrix): Glyph {
     box: { x0: kx * g.box.x0 + dx, x1: kx * g.box.x1 + dx, y0: ky * g.box.y0 + dy, y1: ky * g.box.y1 + dy },
     origin: [kx * g.origin[0] + dx, ky * g.origin[1] + dy],
     outline: g.outline.map((o) => ({ path: o.path, matrix: multiply(m, o.matrix) })),
+    ...(g.tied && { tied: g.tied.map((o) => ({ path: o.path, matrix: multiply(m, o.matrix) })) }),
     advance: g.advance * kx,
     ...(g.barFrom === undefined ? {} : { barFrom: kx * g.barFrom + dx }),
+    from: g,
   };
 }

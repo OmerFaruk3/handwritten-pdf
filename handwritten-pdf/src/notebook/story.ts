@@ -22,16 +22,28 @@ export interface Story {
   dropped: number;
 }
 
-/** Bütün sayfaları okuma sırasıyla tek akışa dizer; sütunu veya sayfayı aşan paragrafları birleştirir. */
-export function storyOf(scenes: Scene[]): Story {
+/**
+ * Bütün sayfaları okuma sırasıyla tek akışa dizer; sütunu veya sayfayı aşan paragrafları birleştirir.
+ * `numbers`: sayfaların PDF'teki numaraları. Bloğun kimliği buna bağlıdır: başka sayfalar seçilince değişmez.
+ */
+export function storyOf(scenes: Scene[], numbers = scenes.map((_, i) => i + 1)): Story {
   const body = bodySize(scenes);
+  const names = new Set<string>();
+  /** Kimlik bloğun sayfadaki yeridir: sayfada bir kelime silinince öbür blokların kimliği kaymaz. */
+  const nameOf = (block: Block, number: number) => {
+    const [base, left] = block.kind === 'text' ? [block.rows[0]![0]!.base, block.rows[0]![0]!.box.x0] : [block.strips[0]?.base ?? block.box.y0, block.box.x0];
+    let name = `${number}-${Math.round(base)}-${Math.round(left / 12)}`;
+    while (names.has(name)) name += '+';
+    names.add(name);
+    return name;
+  };
   const running = runningGlyphs(scenes, body);
   const blocks: StoryBlock[] = [];
   let open: TextBlock | null = null;
   const indents: number[] = [];
 
   scenes.forEach((scene, page) => {
-    const add = (block: Block, extra = false) => blocks.push({ ...block, id: `${page + 1}-${blocks.length}`, extra, keep: false, tokens: [] } as StoryBlock);
+    const add = (block: Block, extra = false) => blocks.push({ ...block, id: nameOf(block, numbers[page]!), extra, keep: false, tokens: [] } as StoryBlock);
     const heads = running[page]!;
     const glyphs = scene.glyphs.filter((g) => !heads.has(g));
     const turned = glyphs.filter((g) => g.angle !== 0);
@@ -87,7 +99,7 @@ function whole(glyphs: Glyph[], scene: Scene, box: Box, page: number, body: numb
 }
 
 /** En çok geçen yazı boyu. */
-function bodySize(scenes: Scene[]): number {
+export function bodySize(scenes: Scene[]): number {
   const count = new Map<number, number>();
   for (const { glyphs } of scenes) for (const g of glyphs) if (isLetter(g)) count.set(Math.round(g.size * 10) / 10, (count.get(Math.round(g.size * 10) / 10) ?? 0) + 1);
   let best = 10;

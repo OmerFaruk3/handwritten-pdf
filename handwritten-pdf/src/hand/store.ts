@@ -5,10 +5,15 @@ import type { Lang } from '../i18n.ts';
 import { DEFAULT_PAPER, SIZES, type Paper } from '../notebook/paper.ts';
 
 /** Alfabe bu cihazda, tarayıcının deposunda durur; her sembol ayrı kayıttır, her çizim anında yazılır. */
-const LETTER = 'el-yazisi/harf/';
-const STYLE = 'el-yazisi/ayar';
-const SHEET = 'el-yazisi/defter';
-const LANG = 'el-yazisi/dil';
+const ROOT = 'el-yazisi/';
+const SHEET = `${ROOT}defter`;
+const LANG = `${ROOT}dil`;
+const WRITINGS = `${ROOT}yazilar`;
+/** Tek yazı varken kullanılan kayıtlar; eski ziyaretçilerin harfleri burada durur. */
+const FIRST = 'ilk';
+const folder = (writing: string) => (writing === FIRST ? ROOT : `${ROOT}${writing}/`);
+const letterKey = (writing: string) => `${folder(writing)}harf/`;
+const styleKey = (writing: string) => `${folder(writing)}ayar`;
 const FORMAT = 'el-yazisi-alfabe';
 
 export const DEFAULT_STYLE: Style = { mess: 0.5, pen: 0.65, ink: '#1b2f7a', seed: 1 };
@@ -22,14 +27,71 @@ function isPacked(value: unknown): value is number[][][] {
   return list(value, (d) => list(d, (s) => list(s, (n) => typeof n === 'number' && Number.isFinite(n)) && (s as number[]).length % 3 === 0));
 }
 
-export function loadAlphabet(): Alphabet {
+/** Kullanıcının ayrı ayrı sakladığı el yazılarından biri: `Özenli`, `Hızlı`. */
+export interface Writing {
+  id: string;
+  /** Kullanıcı ad vermediyse boş. */
+  name: string;
+}
+
+export interface Writings {
+  list: Writing[];
+  /** Kullanılan yazının kimliği. */
+  current: string;
+}
+
+export function loadWritings(): Writings {
+  const list: Writing[] = [];
+  let current: unknown;
+  try {
+    const saved = JSON.parse(localStorage.getItem(WRITINGS) ?? '{}') as { list?: unknown; current?: unknown };
+    for (const item of Array.isArray(saved.list) ? (saved.list as Partial<Writing>[]) : []) {
+      if (typeof item?.id === 'string' && /^(ilk|y\d+)$/.test(item.id) && !list.some((w) => w.id === item.id)) list.push({ id: item.id, name: typeof item.name === 'string' ? item.name : '' });
+    }
+    current = saved.current;
+  } catch (error) {
+    console.warn(error);
+  }
+  if (list.length === 0) list.push({ id: FIRST, name: '' });
+  return { list, current: list.find((w) => w.id === current)?.id ?? list[0]!.id };
+}
+
+export function saveWritings(writings: Writings): boolean {
+  try {
+    localStorage.setItem(WRITINGS, JSON.stringify(writings));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Listeye boş bir yazı ekler ve ona geçer. */
+export function addWriting({ list }: Writings, name: string): Writings {
+  const id = `y${Math.max(1, ...list.map((w) => Number(w.id.slice(1)) || 1)) + 1}`;
+  return { list: [...list, { id, name }], current: id };
+}
+
+/** Yazıyı harfleri ve ayarıyla birlikte siler; listede kalanların ilkine geçilir. */
+export function removeWriting({ list }: Writings, id: string): Writings {
+  const rest = list.filter((w) => w.id !== id);
+  try {
+    const keys = Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i)!);
+    for (const key of keys) if (key.startsWith(letterKey(id)) || key === styleKey(id)) localStorage.removeItem(key);
+  } catch {
+    // Depo kapalıysa silinecek bir şey de yoktur.
+  }
+  return { list: rest, current: rest[0]!.id };
+}
+
+export function loadAlphabet(writing = FIRST): Alphabet {
+  const letter = letterKey(writing);
   const alphabet: Record<string, Drawing[]> = {};
   try {
     for (let i = 0; i < localStorage.length; i++) {
       const key = localStorage.key(i)!;
-      if (!key.startsWith(LETTER)) continue;
+      if (!key.startsWith(letter)) continue;
       const value: unknown = JSON.parse(localStorage.getItem(key)!);
-      if (isPacked(value)) alphabet[key.slice(LETTER.length)] = unpack(value);
+      if (isPacked(value)) alphabet[key.slice(letter.length)] = unpack(value);
     }
   } catch (error) {
     console.warn(error);
@@ -38,10 +100,11 @@ export function loadAlphabet(): Alphabet {
 }
 
 /** Kaydedilemezse (depo dolu veya kapalı) false döner; kullanıcı uyarılmalı. */
-export function saveLetter(sym: string, samples: readonly Drawing[]): boolean {
+export function saveLetter(writing: string, sym: string, samples: readonly Drawing[]): boolean {
+  const key = letterKey(writing) + sym;
   try {
-    if (samples.length === 0) localStorage.removeItem(LETTER + sym);
-    else localStorage.setItem(LETTER + sym, JSON.stringify(pack(samples)));
+    if (samples.length === 0) localStorage.removeItem(key);
+    else localStorage.setItem(key, JSON.stringify(pack(samples)));
     // Tarayıcının yer açmak için alfabeyi silmemesini ister; reddedilmesi sorun değil.
     void navigator.storage?.persist?.();
     return true;
@@ -50,9 +113,10 @@ export function saveLetter(sym: string, samples: readonly Drawing[]): boolean {
   }
 }
 
-export function loadStyle(): Style {
+/** Her yazının dağınıklığı, kalemi ve mürekkebi kendisinindir. */
+export function loadStyle(writing = FIRST): Style {
   try {
-    const saved = JSON.parse(localStorage.getItem(STYLE) ?? '{}') as Partial<Style>;
+    const saved = JSON.parse(localStorage.getItem(styleKey(writing)) ?? '{}') as Partial<Style>;
     const number = (v: unknown, low: number, high: number, fallback: number) => (typeof v === 'number' && v >= low && v <= high ? v : fallback);
     return {
       mess: number(saved.mess, 0, 1, DEFAULT_STYLE.mess),
@@ -65,9 +129,9 @@ export function loadStyle(): Style {
   }
 }
 
-export function saveStyle(style: Style) {
+export function saveStyle(writing: string, style: Style) {
   try {
-    localStorage.setItem(STYLE, JSON.stringify(style));
+    localStorage.setItem(styleKey(writing), JSON.stringify(style));
   } catch {
     // Ayar saklanamazsa bir sonraki açılışta varsayılana döner.
   }
@@ -77,16 +141,18 @@ export function saveStyle(style: Style) {
 export interface Layout {
   notebook: boolean;
   paper: Paper;
+  /** Sayfalar taranmış kâğıt gibi görünsün: kâğıt dokusu, hafif gölge ve eğiklik. */
+  aged: boolean;
 }
 
 export function loadLayout(): Layout {
   try {
-    const { notebook, paper } = JSON.parse(localStorage.getItem(SHEET) ?? '{}') as { notebook?: unknown; paper?: Partial<Paper> };
+    const { notebook, paper, aged } = JSON.parse(localStorage.getItem(SHEET) ?? '{}') as { notebook?: unknown; paper?: Partial<Paper>; aged?: unknown };
     const kind = (['lined', 'squared', 'plain'] as const).find((k) => k === paper?.kind) ?? DEFAULT_PAPER.kind;
     const pitch = typeof paper?.pitch === 'number' && paper.pitch >= SIZES.least && paper.pitch <= SIZES.most ? paper.pitch : DEFAULT_PAPER.pitch;
-    return { notebook: notebook === true, paper: { kind, pitch } };
+    return { notebook: notebook === true, paper: { kind, pitch }, aged: aged === true };
   } catch {
-    return { notebook: false, paper: DEFAULT_PAPER };
+    return { notebook: false, paper: DEFAULT_PAPER, aged: false };
   }
 }
 

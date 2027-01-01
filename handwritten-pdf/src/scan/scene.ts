@@ -16,7 +16,7 @@ export interface Written {
 
 /** Hazır sette karşılığı olan semboller; olmayan, dış hattı da yoksa yazılamaz. */
 const known = reader({});
-const writable = (g: Glyph) => g.sym !== null && (known(g.sym) !== null || g.outline.length > 0);
+export const writable = (g: Glyph) => g.sym !== null && (known(g.sym) !== null || g.outline.length > 0);
 
 /** Parçayı basılı mürekkebin yerine dizer. Yazılamıyorsa null: sayfada taranmış hâli kalır. */
 export function write(piece: Piece): Written | null {
@@ -28,30 +28,44 @@ export function write(piece: Piece): Written | null {
 /** Modelin güveni bunun altındaysa parça şüphelidir. */
 const SURE = { word: 0.6, formula: 0.7 };
 
-function writeWord(piece: Piece): Written | null {
-  const chars = [...piece.value.trim()];
-  // Düzeltirken araya boşluk yazılabilir; boşluk yalnızca yer tutar.
-  const letters = chars.map((c) => (c.trim() === '' ? { c: '', box: { x0: 0, y0: 0, x1: 0, y1: 0 }, advance: 0.33, outline: [] } : { c, ...letterOf(c) }));
+/** Boşluk mürekkepsizdir, yalnızca yer tutar. */
+const SPACE = { box: { x0: 0, y0: 0, x1: 0, y1: 0 }, advance: 0.33, outline: [] };
+const measured = (c: string) => (c.trim() === '' ? SPACE : letterOf(c));
+
+/** Yazının ilk harfinin solundaki pay ve mürekkebinin genişliği, em. */
+function inkWidth(chars: string[]): { first: number; natural: number } {
+  const letters = chars.map(measured);
   const first = letters[0]!.box.x0;
   const last = letters.at(-1)!;
-  const natural = letters.reduce((sum, l) => sum + l.advance, 0) - first - (last.advance - last.box.x1);
-  // Kelime basılı mürekkebin bir ucundan öbürüne uzanır; harflerin payı basılı harf genişliği kadardır.
-  const stretch = width(piece.box) / (natural * piece.size);
-  const unit = piece.size * stretch;
-  let pen = piece.box.x0 - first * unit;
-  const glyphs = letters.flatMap(({ c, box, advance, outline }): Glyph[] => {
+  return { first, natural: letters.reduce((sum, l) => sum + l.advance, 0) - first - (last.advance - last.box.x1) };
+}
+
+/** Yazıyı verilen yerden başlayarak harf harf dizer. `stretch`: harflerin enine ne kadar açılacağı. */
+export function spell(chars: string[], [x, y]: [number, number], stretch: number, { size, bold, color }: Pick<Glyph, 'size' | 'bold' | 'color'>): Glyph[] {
+  const unit = size * stretch;
+  let pen = x;
+  return chars.flatMap((c): Glyph[] => {
+    const { box, advance, outline } = measured(c);
     const at = pen;
     pen += advance * unit;
-    if (c === '') return [];
-    const matrix: Matrix = [unit, 0, 0, piece.size, at, piece.baseline];
+    if (c.trim() === '') return [];
+    const matrix: Matrix = [unit, 0, 0, size, at, y];
     const shape = outline.length ? [{ path: outline, matrix: multiply(matrix, [0.001, 0, 0, -0.001, 0, 0]) }] : [];
     return [
       {
-        sym: normalize(c).sym, bold: piece.bold, math: false, origin: [at, piece.baseline], box: transformBox(matrix, box), size: piece.size,
-        advance: advance * unit, angle: 0, color: piece.color, font: '', code: c.codePointAt(0)!, outline: shape, raw: [],
+        sym: normalize(c).sym, bold, math: false, origin: [at, y], box: transformBox(matrix, box), size,
+        advance: advance * unit, angle: 0, color, font: '', code: c.codePointAt(0)!, outline: shape, raw: [],
       },
     ];
   });
+}
+
+function writeWord(piece: Piece): Written | null {
+  const chars = [...piece.value.trim()];
+  const { first, natural } = inkWidth(chars);
+  // Kelime basılı mürekkebin bir ucundan öbürüne uzanır; harflerin payı basılı harf genişliği kadardır.
+  const stretch = width(piece.box) / (natural * piece.size);
+  const glyphs = spell(chars, [piece.box.x0 - first * piece.size * stretch, piece.baseline], stretch, piece);
   // Harf sayısı mürekkebin boyuna hiç uymuyorsa bir şey eksik veya fazla okunmuştur.
   const odd = chars.length > 2 ? stretch < 0.72 || stretch > 1.45 : width(piece.box) - natural * piece.size > 0.35 * piece.size;
   return { glyphs, rules: [], doubt: piece.score < SURE.word || odd };

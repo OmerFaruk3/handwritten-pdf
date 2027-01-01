@@ -39,7 +39,7 @@ export const flat = (r: { box: Box }) => width(r.box) > 2 * height(r.box);
 const OPERATOR = new Set('=<>≤≥≠≈≡∼≃≅≐∝∈∉∋⊂⊆⊃⊇⊊⊋→←↔⇒⇐⇔↦⟶⟵⟷⟹⟸⟺⟼↪≪≫≺≻⪯⪰⊢⊨∣+−±∓×·∘⊕⊖⊗⊙∪∩∧∨⋅÷∗⋆∖≔⊥∥≲≳');
 const RELATION = new Set('=<>≤≥≠≈≡∼≃≅≐∝∈∉⊂⊆⊃⊇→←↔⇒⇐⇔↦⟶⟹⟺≪≫≺≻⪯⪰≔≲≳');
 /** Sınırları üstüne ve altına yazılan işaretler. */
-const BIG = new Set('∑∏∐⋃⋂⨁⨂⨀⨄⨆⋁⋀∫∬∭∮');
+export const BIG = new Set('∑∏∐⋃⋂⨁⨂⨀⨄⨆⋁⋀∫∬∭∮');
 const SYMBOL = /^[\p{Script=Greek}∑∏∐∫∬∭∮√∂∇∞∀∃∅ℏℓℜℑ⟨⟩‖′″]$/u;
 
 export const isLetter = (g: Glyph) => !g.math && g.sym !== null && /^\p{L}$/u.test(g.sym) && !/\p{Script=Greek}/u.test(g.sym);

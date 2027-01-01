@@ -1,6 +1,6 @@
 # PDF'i kendi el yazına çeviren site: plan
 
-Son güncelleme: 1 Ocak 2027. Durum: A0-A7 bitti. Site yayında: https://omerfaruk3.github.io/handwritten-pdf/
+Son güncelleme: 1 Ocak 2027. Durum: A0-A8 bitti. Site yayında: https://omerfaruk3.github.io/handwritten-pdf/
 
 ## Hedef
 
@@ -177,9 +177,18 @@ A6'da yapıldı. Site GitHub Pages'te durur: https://omerfaruk3.github.io/handwr
 A7'de kullanıcının isteğiyle yenilendi: ayar değişince sayfayı görmek için aşağı inip çıkmak gerekmesin.
 
 - **Yan yana.** PDF açılınca ekran ikiye ayrılır: solda ayarlar, sağda kendi içinde kayan sayfalar. Her değişiklik sayfada hemen görünür. Harf çizme de sol panelde açılır; kaydedilen harf sayfada o anda yerini alır. Yan çevrilmiş telefonda da düzen budur.
-- **Telefon ve dik tablet.** Sayfa üstte kalır, ayarlar alttaki sekmelerden (Tarama, Harfler, Düzen, Yazı) açılır ve ekranın yarısını geçmez. Harf çizme tam ekrandır, çünkü parmakla çizmek yer ister.
+- **Telefon ve dik tablet.** Sayfa üstte kalır, ayarlar alttaki sekmelerden (Tarama, Harfler, Düzen, Yazı, Çıktı) açılır ve ekranın yarısını geçmez. Harf çizme tam ekrandır, çünkü parmakla çizmek yer ister.
 - **Her an elde.** İndirme, başka PDF, asıl PDF ile karşılaştırma, sayfa numarası ve bilgisayarda yakınlaştırma üstte durur.
 - **Açılış.** Başlık sitenin kendi motoruyla, varsa kullanıcının harfleriyle yazılır. Basılı ve el yazısı sayfa arasındaki çizgi kaydırılabilir. Kullanıcının alfabesi çizgili kâğıtta görünür.
+
+### 9. Sayfa seçme, sayfada düzeltme, yazılar, kâğıt görünümü
+
+A8'de kullanıcının seçtiği dört özellik.
+
+- **Sayfa seçme.** `1-3, 7` gibi yazılır. Seçilmeyen sayfalar belgede durur, yeniden seçilebilir; yapılan düzeltmeler kaybolmaz.
+- **Sayfada düzeltme.** El yazılı sayfada (defterde de) bir kelimeye ya da formüle dokununca pencere açılır: PDF'teki satır, yeni hâlin el yazısıyla önizlemesi, yazı ya da LaTeX alanı. Yan yana kelimeler birlikte seçilebilir. Yalnızca o satırın kelimeleri kayar; sığmazsa satır biraz sıkışır. Basılı formül LaTeX'e çevrilir ve yeniden dizilip karşılaştırılarak doğrulanır: matematik makalelerinde formüllerin %97-100'ü, tablo ve matris ağırlıklı belgelerde yaklaşık %80'i açılır. Çevrilemeyen formül boş alanla açılır, sayfada olduğu gibi durur. Düzeltmeler cihazda dosyanın parmak iziyle saklanır. Yan yazılmış yazı düzeltilemez.
+- **Birden fazla yazı.** Her yazının kendi harfleri, kalemi, mürekkebi ve dağınıklığı vardır. Tek yazısı olanın kayıtları eski yerinde durur.
+- **Taranmış kâğıt görünümü.** Kâğıt dokusu, hafif gölge ve eğiklik; önizlemede ve inen dosyada aynıdır. Açıkken PDF, sayfa resimlerinden oluşur: yazı seçilemez. "Resim olarak indir" tek sayfada JPEG, çok sayfada zip verir; 200 dpi.
 
 ## Araçlar
 
@@ -214,6 +223,7 @@ Her aşama ayrı bir sohbette yapılabilir. Aşama sonunda bu dosya ve `CLAUDE.m
 | A5 ✔ | Taranmış PDF ve formül düzeltme ekranı | Taranmış test sayfaları çevriliyor, şüpheli yerler işaretli |
 | A6 ✔ | Telefon uyumu, hız, iki dil, yayın; sitede depoya bağlantı (Texo'nun lisansı ister) | Site herkese açık adreste çalışıyor |
 | A7 ✔ | Yeni arayüz: ayarlar ile sayfa yan yana, telefonda alt sekmeler, yeni açılış ekranı | Ayar değişince sayfa, hiç kaydırmadan gözün önünde değişiyor |
+| A8 ✔ | Sayfa seçme, sayfada kelime ve formül düzeltme, birden fazla yazı, taranmış kâğıt görünümü ve resim indirme | Değişen kelime yalnızca kendi satırını kaydırıyor, hiçbir sembol kaybolmuyor; Chromium, Firefox ve WebKit'te deneniyor |
 
 A2 ile gerçek dosyalarda kullanılabilen bir sürüm oldu. Kullanıcının istediği tam ilk sürüm A6 ile çıktı. Bundan sonrası kullanıcının gerçek dosyalarında, kâğıdında ve telefonunda gördüğü sorunlarla belirlenir.
 
