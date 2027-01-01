@@ -6,6 +6,8 @@ import type { Graphic, Mark, RawScene, Rule } from './read.ts';
 export interface Glyph extends Mark {
   /** Yalnızca kökte: kök işaretinin bitip üst çizginin başladığı yer. */
   barFrom?: number;
+  /** Taranmış sayfada tek formül olarak okunan semboller aynı numarayı taşır; satırlara bölünmezler. */
+  unit?: number;
 }
 
 export interface Scene {
@@ -63,10 +65,11 @@ const COLUMN = new Set([
   P.DOUBLE_ARROW_BOTTOM,
 ]);
 
-function columnSymbol(parts: Mark[]): string | null {
-  const whole = parts.map((p) => p.sym!).filter((s) => /[(){}[\]⌊⌋⌈⌉√↑↓↕⇑⇓⇕]/.test(s));
+/** Alt alta duran parçaların birlikte gösterdiği sembol. */
+export function columnSymbol(parts: string[]): string | null {
+  const whole = parts.filter((s) => /[(){}[\]⌊⌋⌈⌉√↑↓↕⇑⇓⇕]/.test(s));
   if (whole.length > 0) return whole.find((s) => /[{}√]/.test(s)) ?? whole[0]!;
-  const has = (sym: string) => parts.some((p) => p.sym === sym);
+  const has = (sym: string) => parts.includes(sym);
   if (has('⎷') || has(P.RADICAL_TOP) || has(P.RADICAL_EXT)) return '√';
   if (has('⎨')) return '{';
   if (has('⎬')) return '}';
@@ -96,7 +99,7 @@ function mergeColumns(marks: Mark[]): Glyph[] {
   let column: Mark[] = [];
   let area: Box | null = null;
   const flush = () => {
-    const sym = column.length > 0 ? columnSymbol(column) : null;
+    const sym = column.length > 0 ? columnSymbol(column.map((p) => p.sym!)) : null;
     if (sym && (column.length > 1 || sym !== column[0]!.sym)) out.push(join(sym, column));
     else out.push(...column);
     column = [];

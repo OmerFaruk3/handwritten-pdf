@@ -95,6 +95,7 @@ label > input[type='file'] {
 
 label:focus-within:has(input[type='file']),
 button:focus-visible,
+textarea:focus-visible,
 input:focus-visible {
   outline: 3px solid #f2a900;
   outline-offset: 2px;
@@ -344,7 +345,8 @@ main {
   box-shadow: 0 1px 4px rgb(29 43 83 / 18%);
 }
 
-.page > * {
+.page > *,
+.page > [role='img'] > * {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -408,6 +410,100 @@ path {
 
 .symbols small {
   color: var(--muted);
+}
+
+/* ─── Taranmış sayfalar ─── */
+
+.page .waiting {
+  inset: 0.5rem auto auto 50%;
+  width: max-content;
+  height: auto;
+  margin: 0;
+  padding: 0.35rem 0.9rem;
+  border-radius: 2rem;
+  background: #ffe9a8;
+  color: var(--ink);
+  translate: -50%;
+}
+
+.pieces button {
+  position: absolute;
+  padding: 0;
+  border: 0;
+  border-radius: 0.2rem;
+  background: none;
+  cursor: pointer;
+}
+
+.pieces button:hover {
+  background: rgb(31 86 196 / 12%);
+}
+
+.pieces .doubtful {
+  background: rgb(255 201 40 / 32%);
+  /* Altındaki mürekkep kendi renginde kalır. */
+  mix-blend-mode: multiply;
+  box-shadow: 0 0 0 1.5px #d99a00;
+}
+
+.pieces .doubtful:hover {
+  background: rgb(255 201 40 / 50%);
+}
+
+.draw.fix {
+  height: fit-content;
+  max-height: 100dvh;
+}
+
+.fix > p {
+  margin-top: 0.75rem;
+}
+
+.strip {
+  display: block;
+  box-sizing: border-box;
+  max-width: 100%;
+  margin: 0.25rem 0 0;
+  border: 1px solid #d5dbe8;
+  border-radius: 0.4rem;
+}
+
+.fix fieldset {
+  margin-top: 1rem;
+}
+
+.text {
+  display: grid;
+  gap: 0.3rem;
+  margin-top: 0.5rem;
+}
+
+textarea {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 0.5rem 0.6rem;
+  border: 2px solid #cfd6e6;
+  border-radius: 0.5rem;
+  color: inherit;
+  font: 1rem/1.4 ui-monospace, monospace;
+  resize: vertical;
+}
+
+.inserts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin-top: 0.5rem;
+}
+
+.inserts button {
+  min-width: 2.5rem;
+  height: 2.5rem;
+  border: 0;
+  border-radius: 0.4rem;
+  background: var(--desk);
+  color: var(--ink);
+  cursor: pointer;
 }
 
 /* ─── Çizim ekranı ─── */

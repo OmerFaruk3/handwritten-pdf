@@ -1,16 +1,23 @@
 // Bir PDF'i sitenin yaptığı gibi el yazısına çevirir ve sonucu denetler: yeni PDF geri okunur, sembolleri sayılır.
 // Kullanım: node scripts/cevir.ts girdi.pdf çıktı.pdf [harflerim.json] [--defter cizgili|kareli|duz] [--boy 8]
 import { readFileSync, writeFileSync } from 'node:fs';
+import { availableParallelism } from 'node:os';
 import { basename } from 'node:path';
 import { parseArgs } from 'node:util';
-import { notebookOf, openDocument, paceFor, writePage, writeSheet } from '../src/document.ts';
+import { createCanvas } from '@napi-rs/canvas';
+import { backgroundOf, notebookOf, openDocument, paceFor, scannedPage, unreadPages, withPage, writePage, writeSheet } from '../src/document.ts';
 import { DEFAULT_STYLE, fromFile } from '../src/hand/store.ts';
 import { createHand, type Placed } from '../src/hand/write.ts';
 import { DEFAULT_PAPER, type Paper } from '../src/notebook/paper.ts';
 import { storyOf } from '../src/notebook/story.ts';
 import { writeNotebook, writePdf } from '../src/pdf/export.ts';
 import { openPdf } from '../src/pdf/open.ts';
+import { readerOf } from '../src/scan/infer.ts';
+import { pageImage } from '../src/scan/pages.ts';
+import { readPage } from '../src/scan/read.ts';
+import { isDoubtful } from '../src/scan/scene.ts';
 import type { Glyph } from '../src/scene/merge.ts';
+import { nodeRun } from './modeller.ts';
 
 const ASSETS = 'node_modules/pdfjs-dist/';
 const KINDS: Record<string, Paper['kind']> = { cizgili: 'lined', kareli: 'squared', duz: 'plain' };
@@ -20,7 +27,18 @@ if (!input || !output || (values.defter && !KINDS[values.defter])) {
   throw new Error('Kullanım: node scripts/cevir.ts girdi.pdf çıktı.pdf [harflerim.json] [--defter cizgili|kareli|duz] [--boy 8]');
 }
 
-const doc = (await openDocument(new File([readFileSync(input)], basename(input)), ASSETS, () => {}, () => false))!;
+let doc = (await openDocument(new File([readFileSync(input)], basename(input)), ASSETS, () => {}, () => false))!;
+if (unreadPages(doc).length > 0) {
+  const reader = readerOf(nodeRun(Math.min(4, availableParallelism())));
+  for (const page of unreadPages(doc)) {
+    const image = await pageImage(page.original, (w, h) => createCanvas(w, h) as unknown as HTMLCanvasElement);
+    doc = withPage(doc, await scannedPage(doc, page.number, await readPage(reader, image), ASSETS));
+    const { read, written } = doc.pages[page.number - 1]!.scan!;
+    const doubtful = read!.pieces.filter((p) => isDoubtful(p, written.get(p.id)!));
+    console.log(`Sayfa ${page.number} tarandı: ${read!.pieces.length} parça, ${doubtful.length} şüpheli: ${doubtful.map((p) => p.value || '(okunamadı)').join(' ¦ ')}`);
+  }
+}
+const background = await backgroundOf(doc);
 const alphabet = letters ? fromFile(readFileSync(letters, 'utf8')) : {};
 const hand = createHand(alphabet, DEFAULT_STYLE);
 const total = doc.pages.reduce((sum, p) => sum + p.scene.glyphs.length, 0);
@@ -34,14 +52,14 @@ if (values.defter) {
   const story = storyOf(doc.pages.map((p) => p.scene));
   const sheets = notebookOf({ story, pace: paceFor(story, alphabet) }, story.blocks.filter((b) => !b.extra), paper);
   const written = sheets.map((sheet) => ({ placed: writeSheet(sheet, hand), clips: sheet.clips }));
-  bytes = await writeNotebook(doc.background, doc.pages.map((p) => p.transform), written, paper);
+  bytes = await writeNotebook(background, doc.pages.map((p) => p.transform), written, paper);
   pages = sheets.map((sheet, i) => ({ glyphs: sheet.scene.glyphs, placed: written[i]!.placed }));
   const extra = story.blocks.reduce((sum, b) => sum + (b.extra && b.kind === 'solid' ? b.strips.reduce((n, s) => n + s.glyphs.length, 0) : 0), 0);
   const missing = total - extra - story.dropped - sheets.reduce((sum, s) => sum + s.scene.glyphs.length, 0);
   note = ` | defterde ${sheets.length} sayfa; sayfa kenarında bırakılan ${extra}, birleşen satır sonu tiresi ${story.dropped}, akışta kaybolan ${missing}`;
 } else {
   pages = doc.pages.map((page) => ({ glyphs: page.scene.glyphs, placed: writePage(page, hand) }));
-  bytes = await writePdf(doc.background, doc.pages.map((page, i) => ({ transform: page.transform, placed: pages[i]!.placed })));
+  bytes = await writePdf(background, doc.pages.map((page, i) => ({ transform: page.transform, placed: pages[i]!.placed })));
 }
 writeFileSync(output, bytes);
 
@@ -62,8 +80,8 @@ for (const [i, { glyphs, placed }] of pages.entries()) {
   }
   lost += [...count.values()].reduce((sum, n) => sum + Math.max(0, n), 0);
 }
-for (const { number, background } of doc.pages) {
-  const left = (await background.getTextContent()).items.length;
+for (const { number, background: behind } of doc.pages) {
+  const left = (await behind.getTextContent()).items.length;
   if (left > 0) console.log(`Sayfa ${number}: eski yazıdan ${left} parça silinmemiş`);
 }
 console.log(

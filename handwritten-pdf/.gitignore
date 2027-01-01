@@ -4,3 +4,4 @@ public/pdfjs/
 .goruntu/
 *.log
 .DS_Store
+.modeller/

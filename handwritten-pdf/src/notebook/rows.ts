@@ -89,6 +89,15 @@ export function rowsOf(glyphs: Glyph[], all: Rule[]): Row[] {
   const wordy = (i: number) => lines.some((l, k) => l.letters > 5 && find(k) === find(i));
   const mayJoin = (a: number, b: number) => find(a) === find(b) || !(wordy(a) && wordy(b));
   const order = lines.map((_, i) => i).sort((a, b) => lines[b]!.weight - lines[a]!.weight);
+  // Tek formül olduğu bilinen semboller ayrı taban çizgilerinde de olsa aynı satırdır.
+  const units = new Map<number, number>();
+  for (const i of order) {
+    for (const unit of new Set(lines[i]!.glyphs.flatMap((g) => (g.unit === undefined ? [] : [g.unit])))) {
+      const main = units.get(unit);
+      if (main === undefined) units.set(unit, i);
+      else if (mayJoin(i, main)) join(i, main);
+    }
+  }
   const axis = (l: Line) => l.base - 0.25 * l.size;
 
   const loose: Rule[] = [];

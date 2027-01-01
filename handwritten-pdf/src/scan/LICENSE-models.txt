@@ -1,0 +1,13 @@
+Taranmış sayfaları okuyan modeller depoda durmaz. İlk taranmış PDF açılınca kullanıcının tarayıcısı
+onları Hugging Face'teki kendi sayfalarından indirir; adresleri ve özetleri models.ts içindedir.
+
+PP-DocLayoutV4            PaddlePaddle        Apache-2.0   sayfadaki bölgeler
+PP-OCRv5 Latin (mobile)   PaddlePaddle        Apache-2.0   düz yazı satırları
+Pix2Text MFD 1.5          breezedeus          MIT          formüllerin yeri
+Texo (FormulaNet)         alephpi             AGPL-3.0     formül resminden LaTeX
+
+vocab.json bu modellerin harf ve sembol listeleridir: "letters" PP-OCRv5 Latin'den (Apache-2.0),
+"latex" Texo'dan (AGPL-3.0) alınmıştır.
+
+Texo'nun lisansı, onu kullanan bir siteyi yayına koyan kişiden sitenin kaynak kodunu kullanıcılara açık
+tutmasını ister. Bu deponun herkese açık kalması ve sitede depoya bağlantı verilmesi bu yüzden gereklidir.

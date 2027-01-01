@@ -11,4 +11,6 @@ export default defineConfig({
   // Göreli adres: site hem kök adreste hem de GitHub Pages alt adresinde çalışır.
   base: './',
   plugins: [react()],
+  // Taranmış sayfayı okuyan işçi, çalıştırıcıyı modül olarak yükler.
+  worker: { format: 'es' },
 });

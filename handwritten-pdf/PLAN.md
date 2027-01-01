@@ -1,6 +1,6 @@
 # PDF'i kendi el yazına çeviren site: plan
 
-Son güncelleme: 31 Aralık 2026. Durum: A0, A1, A2, A3 ve A4 bitti, sırada A5.
+Son güncelleme: 1 Ocak 2027. Durum: A0, A1, A2, A3, A4 ve A5 bitti, sırada A6.
 
 ## Hedef
 
@@ -17,6 +17,7 @@ Herkesin kendi el yazısını bir kez tanıtıp herhangi bir PDF'i o yazıya çe
 | Koda ekleme | Claude depoyu okuyabiliyor, yazamıyor (izin kuruluş yöneticisinde). Aşama sonunda zip verilir, kullanıcı GitHub'a yükler, zip'i orada bir GitHub görevi açar | Zorunluluk |
 | Uygulama mı, site mi | Web sitesi. Kurulum istemez; telefon, tablet ve bilgisayarda aynı çalışır | Kullanıcı eğilimi + öneri |
 | Sunucu | Yok. PDF ve el yazısı cihazdan çıkmaz, barındırma ücretsiz olabilir | Varsayım |
+| Formül modeli | Texo (AGPL-3.0). Kullanıcı: "hangisi daha sağlıklı çalışıyorsa o"; daha doğru olan seçildi. Karşılığında depo herkese açık kalmalı ve yayındaki site depoya bağlantı vermeli | Kullanıcı |
 | Hesap | Yok. Alfabe cihazda saklanır, dosya olarak dışa ve içe aktarılır | Varsayım |
 | Arayüz dili | Türkçe ve İngilizce | Varsayım |
 
@@ -119,7 +120,27 @@ Bilinen küçük kusurlar: belgede başka yerde geçmeyen tireli kelime satır s
 
 ### 6. Taranmış PDF
 
-Görüntü düzeltme → metin, formül ve resim bölgelerini ayırma → metin için Tesseract (Türkçe, İngilizce) → formül için LaTeX üreten model → MathJax ile yerleşim → Sahne.
+A5'te yapıldı. Sayfa resimden okunup Sahne'ye çevrilir; oradan sonrası LaTeX PDF'leriyle aynıdır (aynı düzen, defter, PDF).
+
+1. **Temizleme.** Yan veya ters duran sayfa çevrilir, eğiklik ve kâğıt kıvrımı düzeltilir, zemin beyazlatılır.
+2. **Ayırma.** Bir model bölgeleri (paragraf, başlık, tablo, şekil, dipnot), bir model formüllerin yerini bulur. Bunlar yalnızca ipucudur: satırlar, tablo çizgileri ve formül sınırları mürekkebin kendisinden çıkar. Böylece hiçbir mürekkep açıkta kalmaz; hiçbir şeye ait olmayan parça "okunamadı" diye listeye girer.
+3. **Okuma.** Düz yazıyı PP-OCRv5 Latin, formülleri Texo okur. Atlanan harf varsa kelime tek başına yeniden okunur. Türkçe sayfada `i` ile `ı` ayrımını harfin üstündeki nokta belirler.
+4. **Yerleştirme.** Formülün LaTeX'i MathJax ile dizilir ve basılı mürekkebin kutusuna oturtulur. Yazı boyu, taban çizgisi ve kalınlık mürekkepten ölçülür.
+5. **Şüphe.** Modelin güveni düşükse, okunan yazı mürekkebin boyuna uymuyorsa ya da iki okuma farklı çıktıysa yer sarıyla işaretlenir. Kullanıcı şüpheli yerlere sırayla bakar veya herhangi bir kelimeye, formüle dokunur: düzeltir, taranmış hâliyle bırakır ya da siler. Yazılacak hâli anında görünür.
+
+Okuma araçları 305 MB'dır, ilk taranmış PDF'te kullanıcının onayıyla bir kez iner ve tarayıcıda saklanır. Okunan sayfalar ve düzeltmeler de saklanır (son 5 belge). Okuma ayrı iş parçacıklarında yapılır, ekran donmaz.
+
+**A5 ölçümü.** 10 sayfa (Türkçe ve İngilizce notlar, 7 makale, sitedeki örnek), her biri üç bozulmayla; bozulmalar bilgisayarda üretildi. Okunan sayfa, aynı sayfanın asıl PDF'indeki sembollerle karşılaştırıldı.
+
+| Bozulma | Doğru sembol | Baştan sona doğru formül | Yanlış sembol | Yanlışların sarıyla işaretlenen kısmı |
+| --- | --- | --- | --- | --- |
+| Temiz tarama | 21990 / 22034 (%99,8) | 1191 / 1201 (%99,2) | 44 | 33 |
+| Telefon fotoğrafı benzeri | 21860 / 22034 (%99,2) | 1117 / 1201 (%93,0) | 174 | 132 |
+| Kötü fotokopi benzeri | 21064 / 22034 (%95,6) | 811 / 1201 (%67,5) | 970 | 768 |
+
+Yani yanlışların dörtte biri kadarı işaretsiz kalır; bu yüzden ekranda "yanlış görürsen dokun" da yazar.
+
+Gerçek tarama olarak yalnızca OCRmyPDF projesinin deneme belgesi (tek sayfalık, formülsüz İngilizce broşür; düz, eğik ve dört yöne çevrilmiş hâlleri) denendi: yaklaşık 3740 sembol, sayfa başına 1-3 şüpheli yer. Bu belge iki hatayı ortaya çıkardı, ikisi de düzeldi: sıkışık satırda kelimelerin bitişmesi ve sitede ters duran sayfada okumanın yarıda kalması.
 
 **Model denemesi (A1).** 40 bilinen formül ve 5 makaleden kesilmiş 37 denklem; temiz hâlleri ve bilgisayarda bozulmuş "taranmış" hâlleri (eğiklik, bulanıklık, gri zemin, gürültü, JPEG). Model çıktısı derlenip sembolleri doğru cevapla sayıldı. Hücreler: sembol doğruluğu (kusursuz denklem).
 
@@ -139,9 +160,7 @@ Görüntü düzeltme → metin, formül ve resim bölgelerini ayırma → metin 
 - İki model de düz yazıda kötü. Metin ile denklem bölgesini doğru ayırmak bu yüzden A5'in asıl işi.
 - Deneme dosyaları: `docs/formul-denemesi/`.
 
-**Karar bekliyor (kullanıcı, A5'ten önce):** Texo daha doğru, ama AGPL lisansı projenin de aynı lisansla açık kalmasını gerektirebilir. PP-FormulaNet_plus-S'te böyle bir şart yok.
-
-Bu yol LaTeX PDF'lerdeki kadar kesin olamaz. Bu yüzden kullanıcı formüle tıklayıp düzeltebilir ve modelin emin olmadığı yerler işaretlenir.
+Seçim: Texo (bkz. kararlar). Düz yazı için tesseract.js yerine PP-OCRv5 Latin kullanıldı: 8 MB, ve Türkçe deneme taramasında 1547 harfte hatası yoktu (Tesseract'ta 6).
 
 ## Araçlar
 
@@ -154,11 +173,13 @@ Bu yol LaTeX PDF'lerdeki kadar kesin olamaz. Bu yüzden kullanıcı formüle tı
 | Formül yerleşimi | MathJax 4 | Apache-2.0 |
 | Kalem çizgisi | perfect-freehand | MIT |
 | Şablondaki kare kod | qr | MIT / Apache-2.0 |
-| Metin OCR | tesseract.js | Apache-2.0 |
 | Model çalıştırma | onnxruntime-web | MIT |
-| Formül modeli | İki aday kaldı: Texo, PP-FormulaNet_plus-S (aşağıdaki tablo) | AGPL-3.0 / Apache-2.0 |
+| Sayfa bölgeleri | PP-DocLayoutV4 | Apache-2.0 |
+| Formüllerin yeri | Pix2Text MFD 1.5 | MIT |
+| Düz yazı okuma | PP-OCRv5 Latin | Apache-2.0 |
+| Formül okuma | Texo (FormulaNet); ayrıntı `src/scan/LICENSE-models.txt` | AGPL-3.0 |
 
-MuPDF kullanılmayacak: AGPL lisansı sitenin kodunu da aynı lisansla açmayı gerektirebilir ve denemede CMEX sembollerini tanıyamadı.
+MuPDF kullanılmadı: denemede CMEX sembollerini tanıyamadı.
 
 ## Aşamalar
 
@@ -171,14 +192,14 @@ Her aşama ayrı bir sohbette yapılabilir. Aşama sonunda bu dosya ve `CLAUDE.m
 | A2 ✔ | Ekranda çizim, alfabe, rastgeleleştirme, aynı düzende çıktı | Kullanıcı kendi yazısıyla bir ders notunu çevirip indirebiliyor |
 | A3 ✔ | Kâğıt şablonu ve fotoğraftan okuma | Telefonla çekilmiş dolu şablon doğru harflere ayrılıyor |
 | A4 ✔ | Defter düzeni | Denklemler bölünmeden, okuma sırası bozulmadan akıyor |
-| A5 | Taranmış PDF ve formül düzeltme ekranı | Taranmış test sayfaları çevriliyor, şüpheli yerler işaretli |
-| A6 | Telefon uyumu, hız, iki dil, yayın | Site herkese açık adreste çalışıyor |
+| A5 ✔ | Taranmış PDF ve formül düzeltme ekranı | Taranmış test sayfaları çevriliyor, şüpheli yerler işaretli |
+| A6 | Telefon uyumu, hız, iki dil, yayın; sitede depoya bağlantı (Texo'nun lisansı ister) | Site herkese açık adreste çalışıyor |
 
 A2 ile gerçek dosyalarda kullanılabilen bir sürüm oldu. Kullanıcının istediği tam ilk sürüm A6 sonunda çıkar.
 
 ## Riskler
 
-- **Taranmış sayfalar.** Tek tek denklemlerde modeller yeterli çıktı. Belirsiz kalan: gerçek fotoğraflar ve sayfada metinle denklemi ayırmak. Model dosyası büyük olduğundan yalnızca taranmış PDF açılınca indirilir.
+- **Taranmış sayfalar.** Formüllü ölçümler bilgisayarda üretilmiş taramalarla yapıldı; formül içeren gerçek bir taranmış kitap veya telefon fotoğrafı henüz denenmedi. El yazısı sayfa okutulamaz: modeller basılı yazı içindir. 305 MB'lık araçlar eski telefonlarda belleğe sığmayabilir.
 - **Nadir fontlar.** Computer Modern, Latin Modern, tx, px, Pazo, Euler, Times ve Unicode matematik fontu denendi. Tabloda olmayan bir fontta sembol adı veya Unicode bilgisi de yoksa o sembol "tanınmayan" listesine düşer.
 - **İki sütunlu sayfada defter düzeni.** Okuma sırasını bulmak hataya açık. Denenen makalelerde bakılan sayfalarda doğru çıktı; alışılmadık düzende yanlış çıkarsa kullanıcı bölümlerin sırasını elle değiştirebiliyor.
 - **Çizim yorgunluğu.** Alfabe yarıda bırakılıp sonra sürdürülebilir, her çizim anında kaydedilir.

@@ -1,5 +1,5 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
-import { notebookOf, openDocument, paceFor, writePage, writeSheet, type Doc } from './document';
+import { backgroundOf, closeDocument, notebookOf, openDocument, paceFor, withPage, writePage, writeSheet, type Doc } from './document';
 import { reader, type Alphabet } from './hand/alphabet';
 import type { Drawing } from './hand/ink';
 import { fromFile, loadAlphabet, loadLayout, loadStyle, saveLayout, saveLetter, saveStyle, toFile, type Layout } from './hand/store';
@@ -13,9 +13,12 @@ import { inventory, type Entry } from './scene/inventory';
 import { svgPath } from './scene/svg';
 import { DrawDialog } from './ui/DrawDialog';
 import { coverage } from './ui/letters';
+import { FixDialog, type Spot } from './ui/FixDialog';
 import { Notebook, Pages, type View } from './ui/Pages';
 import { PaperDialog } from './ui/PaperDialog';
 import { partId, Parts, partsOf } from './ui/Parts';
+import { doubtfulSpots, ScanCard } from './ui/ScanCard';
+import { useScan } from './ui/useScan';
 
 const ASSETS = new URL('pdfjs/', document.baseURI).href;
 const PAPERS = ['lined', 'squared', 'plain'] as const;
@@ -25,7 +28,7 @@ type State =
   | { kind: 'empty' }
   | { kind: 'loading'; name: string; done: number; total: number }
   | { kind: 'failed'; name: string }
-  | { kind: 'ready'; doc: Doc };
+  | { kind: 'ready'; doc: Doc; file: File };
 
 function download(data: BlobPart, type: string, name: string) {
   const url = URL.createObjectURL(new Blob([data], { type }));
@@ -54,20 +57,27 @@ export function App() {
   useEffect(() => saveLayout(layout), [layout]);
 
   const doc = state.kind === 'ready' ? state.doc : null;
+  const scan = useScan(doc, state.kind === 'ready' ? state.file : null, ASSETS, (opened, page) =>
+    setState((old) => (old.kind === 'ready' && old.doc.opened === opened ? { ...old, doc: withPage(old.doc, page) } : old)),
+  );
+  /** Düzeltilen yer; sırayla bakılıyorsa bu turda bakılmış olanlar `seen` içindedir. */
+  const [fixing, setFixing] = useState<{ spot: Spot; seen: ReadonlySet<string> | null } | null>(null);
+  const hand = useMemo(() => createHand(alphabet, style), [alphabet, style]);
   const entries = useMemo(() => (doc ? [...inventory(doc.pages.map((p) => p.scene)).values()].flat() : []), [doc]);
 
   async function load(file: File | undefined) {
     if (!file) return;
     const turn = ++latest.current;
     const cancelled = () => turn !== latest.current;
-    doc?.close();
+    if (doc) closeDocument(doc);
+    setFixing(null);
     setState({ kind: 'loading', name: file.name, done: 0, total: 0 });
     try {
       const opened = await openDocument(file, ASSETS, (done, total) => setState({ kind: 'loading', name: file.name, done, total }), cancelled);
       if (!opened) return;
       // Bu arada başka bir dosya seçildiyse eski sonucu gösterme.
-      if (cancelled()) opened.close();
-      else setState({ kind: 'ready', doc: opened });
+      if (cancelled()) closeDocument(opened);
+      else setState({ kind: 'ready', doc: opened, file });
     } catch (error) {
       console.error(error);
       if (!cancelled()) setState({ kind: 'failed', name: file.name });
@@ -85,6 +95,14 @@ export function App() {
       return samples.length > 0 ? { ...rest, [sym]: samples } : rest;
     });
     return saveLetter(sym, samples);
+  }
+
+  const spotKey = ({ page, id }: Spot) => `${page}/${id}`;
+  const queue = doc && fixing?.seen ? [fixing.spot, ...doubtfulSpots(doc).filter((s) => spotKey(s) !== spotKey(fixing.spot) && !fixing.seen!.has(spotKey(s)))] : null;
+  /** Sıradaki şüpheli yere geçer; kalmadıysa pencere kapanır. */
+  function goOn() {
+    const next = queue?.[1];
+    setFixing(fixing?.seen && next ? { spot: next, seen: new Set([...fixing.seen, spotKey(fixing.spot)]) } : null);
   }
 
   return (
@@ -139,8 +157,39 @@ export function App() {
       </div>
 
       <Letters alphabet={alphabet} entries={entries} pen={style.pen / 10} t={t} onDraw={() => setDrawing(true)} onChange={change} />
-      {doc && entries.length === 0 && <p className="warn">{t.scanned}</p>}
-      {doc && entries.length > 0 && <Result key={doc.name} doc={doc} entries={entries} alphabet={alphabet} style={style} onStyle={setStyle} layout={layout} onLayout={setLayout} t={t} />}
+      {doc && <ScanCard doc={doc} state={scan.state} onStart={() => void scan.start()} onStop={scan.stop} onReview={(spot) => setFixing({ spot, seen: new Set() })} t={t} />}
+      {doc && entries.length === 0 && !doc.pages.some((p) => p.scan) && <p className="warn">{t.noText}</p>}
+      {doc && entries.length > 0 && (
+        <Result
+          key={doc.name}
+          doc={doc}
+          entries={entries}
+          alphabet={alphabet}
+          style={style}
+          onStyle={setStyle}
+          layout={layout}
+          onLayout={setLayout}
+          onFix={(spot) => setFixing({ spot, seen: null })}
+          t={t}
+        />
+      )}
+      {doc && fixing && (
+        <FixDialog
+          key={spotKey(fixing.spot)}
+          doc={doc}
+          spot={fixing.spot}
+          hand={hand}
+          queue={queue}
+          seen={fixing.seen?.size ?? 0}
+          t={t}
+          onChange={(page, piece) => {
+            void scan.change(page, piece);
+            goOn();
+          }}
+          onSkip={goOn}
+          onClose={() => setFixing(null)}
+        />
+      )}
       {drawing && (
         <DrawDialog alphabet={alphabet} entries={entries} pen={style.pen / 10} t={t} onChange={change} onClose={() => setDrawing(false)} />
       )}
@@ -246,6 +295,7 @@ interface ResultProps {
   onStyle: (style: Style) => void;
   layout: Layout;
   onLayout: (layout: Layout) => void;
+  onFix: (spot: Spot) => void;
   t: Texts;
 }
 
@@ -295,7 +345,7 @@ function useNotebook(doc: Doc, alphabet: Alphabet, { notebook, paper }: Layout) 
 }
 
 /** Çevrilmiş PDF: ayarlar, indirme ve sayfalar. */
-function Result({ doc, entries, alphabet, style, onStyle, layout, onLayout, t }: ResultProps) {
+function Result({ doc, entries, alphabet, style, onStyle, layout, onLayout, onFix, t }: ResultProps) {
   const [view, setView] = useState<View>('hand');
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -313,15 +363,16 @@ function Result({ doc, entries, alphabet, style, onStyle, layout, onLayout, t }:
     // Düğmenin "hazırlanıyor" hâli çizilsin diye tarayıcıya sıra verilir.
     await new Promise((resolve) => setTimeout(resolve, 30));
     try {
+      const background = await backgroundOf(doc);
       const data = arranged.notebook
         ? await writeNotebook(
-            doc.background,
+            background,
             doc.pages.map((page) => page.transform),
             sheets.map((sheet) => ({ placed: writeSheet(sheet, hand), clips: sheet.clips })),
             arranged.paper,
           )
         : await writePdf(
-            doc.background,
+            background,
             doc.pages.map((page) => ({ transform: page.transform, placed: writePage(page, hand) })),
           );
       download(data as Uint8Array<ArrayBuffer>, 'application/pdf', `${doc.name.replace(/\.pdf$/i, '')}${arranged.notebook ? t.notebook.suffix : t.result.suffix}.pdf`);
@@ -420,7 +471,7 @@ function Result({ doc, entries, alphabet, style, onStyle, layout, onLayout, t }:
       {arranged.notebook && view === 'hand' ? (
         <Notebook doc={doc} sheets={sheets} paper={arranged.paper} hand={hand} t={t} />
       ) : (
-        <Pages doc={doc} hand={hand} view={view} t={t} />
+        <Pages doc={doc} hand={hand} view={view} onFix={onFix} t={t} />
       )}
     </>
   );

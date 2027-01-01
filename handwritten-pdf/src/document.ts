@@ -6,8 +6,12 @@ import type { Paper } from './notebook/paper.ts';
 import { isLetter } from './notebook/rows.ts';
 import type { Story, StoryBlock } from './notebook/story.ts';
 import { readEncodings } from './pdf/encodings.ts';
-import { openPdf, type PDFPageProxy } from './pdf/open.ts';
+import { openPdf, type PDFDocumentProxy, type PDFPageProxy } from './pdf/open.ts';
 import { stripText } from './pdf/strip.ts';
+import { makeBackground, replacePages } from './scan/background.ts';
+import { isScanned, POINT } from './scan/pages.ts';
+import type { Piece, ReadPage } from './scan/read.ts';
+import { sceneOf, write, type Written } from './scan/scene.ts';
 import type { Matrix } from './scene/geometry.ts';
 import { mergeScene, type Scene } from './scene/merge.ts';
 import { readScene } from './scene/read.ts';
@@ -19,6 +23,15 @@ export interface DocPage {
   original: PDFPageProxy;
   /** Aynı sayfanın yazısı silinmiş hâli; el yazısı bunun üstüne gelir. */
   background: PDFPageProxy;
+  /** Sayfa taranmışsa okunan parçaları; henüz okunmadıysa `read` null. Taranmamış sayfada null. */
+  scan: Scan | null;
+}
+
+export interface Scan {
+  read: ReadPage | null;
+  written: Map<number, Written | null>;
+  /** Yalnızca bu sayfanın bulunduğu, taranmış yazısı silinmiş PDF. */
+  background: Uint8Array | null;
 }
 
 export interface Doc {
@@ -26,8 +39,11 @@ export interface Doc {
   pages: DocPage[];
   /** Yazısı silinmiş PDF dosyası. */
   background: Uint8Array;
-  close: () => void;
+  /** Belgeyle birlikte kapatılacak pdf.js belgeleri. */
+  opened: Set<PDFDocumentProxy>;
 }
+
+export const closeDocument = ({ opened }: Doc) => opened.forEach((d) => void d.loadingTask.destroy());
 
 /** PDF'i okur, sembollerini çıkarır ve yazısı silinmiş bir kopyasını hazırlar. İptal edilirse null döner. */
 export async function openDocument(
@@ -40,7 +56,7 @@ export async function openDocument(
   const encodings = await readEncodings(data);
   // pdf.js verilen belleği devraldığı için kopyası gönderilir.
   const original = await openPdf(data.slice(), assets);
-  const read: Omit<DocPage, 'background'>[] = [];
+  const read: Omit<DocPage, 'background' | 'scan'>[] = [];
   for (let n = 1; n <= original.numPages && !cancelled(); n++) {
     const page = await original.getPage(n);
     const scene = mergeScene(await readScene(page, encodings));
@@ -63,18 +79,43 @@ export async function openDocument(
     const gone = scene.allRules.filter((_, k) => removed[i]!.has(k));
     const rules = scene.rules.filter((r) => gone.includes(r));
     const graphics = [...scene.graphics, ...scene.allRules.filter((r) => !gone.includes(r)).map(({ box }) => ({ box, panel: false }))];
-    pages.push({ ...page, scene: { ...scene, rules, graphics }, background: await blank.getPage(page.number) });
+    const scan = isScanned(scene) ? { read: null, written: new Map(), background: null } : null;
+    pages.push({ ...page, scene: { ...scene, rules, graphics }, background: await blank.getPage(page.number), scan });
   }
-  return {
-    name: file.name,
-    pages,
-    background,
-    close: () => {
-      void original.loadingTask.destroy();
-      void blank.loadingTask.destroy();
-    },
-  };
+  return { name: file.name, pages, background, opened: new Set([original, blank]) };
 }
+
+/** Henüz okunmamış taranmış sayfalar. */
+export const unreadPages = (doc: Doc) => doc.pages.filter((p) => p.scan && !p.scan.read);
+
+/** Okunan (veya düzeltilen) taranmış sayfanın belgedeki yeni hâli. */
+export async function scannedPage(doc: Doc, number: number, read: ReadPage, assets: string): Promise<DocPage> {
+  const old = doc.pages.find((p) => p.number === number)!;
+  const before = new Map(old.scan?.read?.pieces.map((p) => [p, old.scan!.written.get(p.id)!]));
+  const written = new Map(read.pieces.map((p) => [p.id, before.has(p) ? before.get(p)! : write(p)]));
+  const scene = sceneOf(read, written, POINT);
+  // Hiçbir şey bulunamayan sayfa boş kâğıda çevrilmez, olduğu gibi kalır: belki de resmi açılamamıştır.
+  if (read.pieces.length + read.strokes.length + read.figures.length === 0) return { ...old, scene: { ...scene, width: old.scene.width, height: old.scene.height }, scan: { read, written, background: null } };
+  const same =
+    old.scan?.read && old.scan.read.pieces.every((p, i) => p.id === read.pieces[i]?.id && isImage(p, old.scan!.written) === isImage(read.pieces[i], written));
+  let { background } = old;
+  let data = old.scan?.background ?? null;
+  if (!same || !data) {
+    data = await makeBackground(read, written, POINT);
+    const opened = await openPdf(data.slice(), assets);
+    doc.opened.add(opened);
+    background = await opened.getPage(1);
+  }
+  return { ...old, scene, transform: [1, 0, 0, -1, 0, scene.height], background, scan: { read, written, background: data } };
+}
+
+export const withPage = (doc: Doc, page: DocPage): Doc => ({ ...doc, pages: doc.pages.map((p) => (p.number === page.number ? page : p)) });
+
+const isImage = (piece: Piece, written: Map<number, Written | null>) => piece.verdict !== 'gone' && !written.get(piece.id);
+
+/** İndirilecek PDF'in zemini: yazısı silinmiş belge, taranmış sayfaların yerinde okunmuş hâlleriyle. */
+export const backgroundOf = (doc: Doc): Promise<Uint8Array> =>
+  replacePages(doc.background, new Map(doc.pages.flatMap((p, i) => (p.scan?.background ? [[i, p.scan.background] as const] : []))));
 
 export const writePage = (page: DocPage, hand: Hand): Placed[] => writeScene(page.scene, hand, page.number);
 

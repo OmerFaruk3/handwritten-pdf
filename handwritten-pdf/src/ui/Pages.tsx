@@ -1,21 +1,29 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { writePage, writeSheet, type Doc, type DocPage } from '../document';
+import { writePage, writeSheet, type Doc, type DocPage, type Scan } from '../document';
 import type { Hand, Placed } from '../hand/write';
 import type { Texts } from '../i18n';
 import type { NotebookPage } from '../notebook/layout';
 import { PAPER, paperLines, type Paper } from '../notebook/paper';
 import { renderPage, renderPart } from '../pdf/open';
+import { isDoubtful } from '../scan/scene';
 import { height, width } from '../scene/geometry';
+import type { Spot } from './FixDialog';
 import { paintInk } from './ink-view';
 
 export type View = 'hand' | 'original';
 
 /** PDF'in sayfaları: el yazısıyla ya da asıl hâliyle. */
-export function Pages({ doc, hand, view, t }: { doc: Doc; hand: Hand; view: View; t: Texts }) {
+export function Pages({ doc, hand, view, onFix, t }: { doc: Doc; hand: Hand; view: View; onFix: (spot: Spot) => void; t: Texts }) {
   return (
     <main>
       {doc.pages.map((page) => (
-        <Sheet key={page.number} width={page.scene.width} height={page.scene.height} label={t.page(page.number)}>
+        <Sheet
+          key={page.number}
+          width={page.scene.width}
+          height={page.scene.height}
+          label={t.page(page.number)}
+          over={view === 'hand' && page.scan && <Pieces page={page} scan={page.scan} onFix={onFix} t={t} />}
+        >
           <Printed key={view} page={view === 'hand' ? page.background : page.original} />
           {view === 'hand' ? <PageInk page={page} hand={hand} /> : <Unread page={page} />}
         </Sheet>
@@ -40,7 +48,7 @@ export function Notebook({ doc, sheets, paper, hand, t }: { doc: Doc; sheets: No
 }
 
 /** Yalnızca ekrana yakın sayfalar çizilir; uzun PDF'lerde telefon belleği dolmaz. */
-function Sheet({ width, height, label, children }: { width: number; height: number; label: string; children: ReactNode }) {
+function Sheet({ width, height, label, over, children }: { width: number; height: number; label: string; over?: ReactNode; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   const [near, setNear] = useState(false);
 
@@ -53,8 +61,37 @@ function Sheet({ width, height, label, children }: { width: number; height: numb
   }, []);
 
   return (
-    <div ref={ref} className="page" style={{ aspectRatio: `${width} / ${height}` }} role="img" aria-label={label}>
-      {near && children}
+    <div ref={ref} className="page" style={{ aspectRatio: `${width} / ${height}` }}>
+      <div role="img" aria-label={label}>
+        {near && children}
+      </div>
+      {near && over}
+    </div>
+  );
+}
+
+/** Taranmış sayfanın parçaları: şüpheliler işaretlidir, hepsine dokunup düzeltilebilir. */
+function Pieces({ page, scan: { read, written }, onFix, t }: { page: DocPage; scan: Scan; onFix: (spot: Spot) => void; t: Texts }) {
+  if (!read) return <p className="waiting">{t.scan.waiting}</p>;
+  const [w, h] = [read.width / 100, read.height / 100];
+  return (
+    <div className="pieces">
+      {read.pieces.map((piece) => {
+        if (piece.verdict === 'gone') return null;
+        const doubtful = isDoubtful(piece, written.get(piece.id) ?? null);
+        const { x0, y0, x1, y1 } = piece.box;
+        return (
+          <button
+            key={piece.id}
+            className={doubtful ? 'doubtful' : undefined}
+            // Yüzlerce kelimenin her biri klavyede durak olmasın; şüpheliler olsun.
+            tabIndex={doubtful ? 0 : -1}
+            aria-label={t.scan.piece(piece.value, doubtful)}
+            style={{ left: `${(x0 - 4) / w}%`, top: `${(y0 - 4) / h}%`, width: `${(x1 - x0 + 8) / w}%`, height: `${(y1 - y0 + 8) / h}%` }}
+            onClick={() => onFix({ page: page.number, id: piece.id })}
+          />
+        );
+      })}
     </div>
   );
 }

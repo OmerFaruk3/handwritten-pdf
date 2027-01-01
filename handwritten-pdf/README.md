@@ -9,8 +9,9 @@ Durum: geliştiriliyor. Şu an çalışanlar:
 - Ekranda harf çizme; çizilmeyen sembolleri hazır el yazısıyla tamamlama
 - Yazdırılabilir şablonu doldurup fotoğrafından harfleri alma
 - Her harfi biraz farklı yazma, dağınıklık, kalem ve mürekkep ayarı
+- Taranmış PDF'leri okuyup el yazısına çevirme; emin olunmayan yerleri işaretleme, kelime ve formülleri düzeltme
 
-Henüz yok: taranmış PDF. Ayrıntılar: [PLAN.md](PLAN.md).
+Taranmış PDF için okuma modelleri (305 MB) ilk kullanımda bir kez iner ve tarayıcıda saklanır. Ayrıntılar: [PLAN.md](PLAN.md).
 
 ```bash
 npm ci
@@ -18,3 +19,5 @@ npm run dev
 ```
 
 Hazır el yazısının kaynağı ve lisansı: [src/hand/LICENSE-ready.txt](src/hand/LICENSE-ready.txt).
+
+Taranmış sayfaları okuyan modeller ve lisansları: [src/scan/LICENSE-models.txt](src/scan/LICENSE-models.txt). Formül modeli Texo AGPL-3.0 lisanslıdır.
