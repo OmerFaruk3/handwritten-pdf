@@ -4,6 +4,7 @@ import { backgroundOf, notebookOf, paceFor, withPage, withPages, writePage, writ
 import { formatPages, parsePages } from '../edit/pages';
 import type { Alphabet } from '../hand/alphabet';
 import type { Layout } from '../hand/store';
+import type { Freedom } from '../hand/sway';
 import { createHand, type Style } from '../hand/write';
 import type { Texts } from '../i18n';
 import { SIZES } from '../notebook/paper';
@@ -84,7 +85,10 @@ export function Work({ doc, file, onDoc, entries, alphabet, style, onStyle, layo
   const shown = useDeferredValue(style);
   const hand = useMemo(() => createHand(alphabet, shown), [alphabet, shown]);
   const arranged = useDeferredValue(layout);
-  const { sheets, list } = useNotebook(doc, alphabet, arranged);
+  const { free, tired, strikes, seed } = shown;
+  // Kalemin kalınlığı ya da rengi değişince defter yeniden dizilmez.
+  const freedom = useMemo(() => ({ free, tired, strikes, seed }), [free, tired, strikes, seed]);
+  const { sheets, list } = useNotebook(doc, alphabet, arranged, freedom);
   // Hiç okunmamış taramada deftere yazılacak bir şey yoktur; sayfaların kendisi görünür.
   const empty = entries.length === 0;
   const notebook = arranged.notebook && !empty;
@@ -277,7 +281,7 @@ export function Work({ doc, file, onDoc, entries, alphabet, style, onStyle, layo
 }
 
 /** Defter düzeni: bölümlerin sırası, çıkarılanlar ve bunlardan dizilen sayfalar. */
-function useNotebook(doc: Doc, alphabet: Alphabet, { notebook, paper }: Layout) {
+function useNotebook(doc: Doc, alphabet: Alphabet, { notebook, paper }: Layout, freedom: Freedom) {
   const story = useMemo(() => (notebook ? storyOf(doc.pages.map((p) => p.scene), doc.pages.map((p) => p.number)) : null), [doc, notebook]);
   const pace = useMemo(() => (story ? paceFor(story, alphabet) : 1), [story, alphabet]);
   const initial = useMemo(() => partsOf(story?.blocks ?? []), [story]);
@@ -289,8 +293,8 @@ function useNotebook(doc: Doc, alphabet: Alphabet, { notebook, paper }: Layout) 
   // Sayfa numarası ve yinelenen başlıklar baştan çıkarılmıştır ama listede görünür.
   const skipped = useMemo(() => new Set(initial.filter((part) => chosen.get(partId(part)) ?? part[0]!.extra).map(partId)), [initial, chosen]);
   const sheets = useMemo(
-    () => (story ? notebookOf({ story, pace }, parts.filter((part) => !skipped.has(partId(part))).flat(), paper) : []),
-    [story, pace, parts, skipped, paper],
+    () => (story ? notebookOf({ story, pace }, parts.filter((part) => !skipped.has(partId(part))).flat(), paper, freedom) : []),
+    [story, pace, parts, skipped, paper, freedom],
   );
   return {
     sheets,
@@ -457,6 +461,7 @@ function PenSettings({ style, onStyle, t }: Pick<WorkProps, 'style' | 'onStyle' 
   return (
     <Group tab="pen" title={t.result.title}>
       <Slider label={t.result.mess} ends={t.result.messEnds} min={0} max={1} step={0.05} value={style.mess} onChange={(mess) => onStyle({ ...style, mess })} />
+      <Slider label={t.result.free} ends={t.result.freeEnds} min={0} max={1} step={0.05} value={style.free} onChange={(free) => onStyle({ ...style, free })} />
       <Slider label={t.result.pen} ends={t.result.penEnds} min={0.4} max={1.2} step={0.05} value={style.pen} onChange={(pen) => onStyle({ ...style, pen })} />
       <fieldset className="inks">
         <legend>
@@ -469,6 +474,17 @@ function PenSettings({ style, onStyle, t }: Pick<WorkProps, 'style' | 'onStyle' 
           </label>
         ))}
       </fieldset>
+      <div className="habits">
+        {(['tired', 'flow', 'strikes'] as const).map((habit) => (
+          <label className="choice" key={habit}>
+            <input type="checkbox" checked={style[habit]} onChange={(e) => onStyle({ ...style, [habit]: e.target.checked })} />
+            <span>
+              {t.result.habits[habit][0]}
+              <small>{t.result.habits[habit][1]}</small>
+            </span>
+          </label>
+        ))}
+      </div>
       <button className="button second again" onClick={() => onStyle({ ...style, seed: (style.seed % 1_000_000) + 1 })}>
         <Icon name="again" />
         {t.result.again}

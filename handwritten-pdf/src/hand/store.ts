@@ -16,7 +16,7 @@ const letterKey = (writing: string) => `${folder(writing)}harf/`;
 const styleKey = (writing: string) => `${folder(writing)}ayar`;
 const FORMAT = 'el-yazisi-alfabe';
 
-export const DEFAULT_STYLE: Style = { mess: 0.5, pen: 0.65, ink: '#1b2f7a', seed: 1 };
+export const DEFAULT_STYLE: Style = { mess: 0.5, pen: 0.65, ink: '#1b2f7a', flow: true, free: 0.5, tired: true, strikes: false, seed: 1 };
 
 // Çizimler tam sayı olarak saklanır: konum em'in binde biri, basınç yüzde bir.
 const pack = (samples: readonly Drawing[]) => samples.map((d) => d.map((s) => s.map((v, i) => Math.round(v * (i % 3 === 2 ? 100 : 1000)))));
@@ -118,7 +118,13 @@ export function loadStyle(writing = FIRST): Style {
   try {
     const saved = JSON.parse(localStorage.getItem(styleKey(writing)) ?? '{}') as Partial<Style>;
     const number = (v: unknown, low: number, high: number, fallback: number) => (typeof v === 'number' && v >= low && v <= high ? v : fallback);
+    // Eski kayıtta bulunmayan ayarlar varsayılandır.
+    const flag = (v: unknown, fallback: boolean) => (typeof v === 'boolean' ? v : fallback);
     return {
+      flow: flag(saved.flow, DEFAULT_STYLE.flow),
+      free: number(saved.free, 0, 1, DEFAULT_STYLE.free),
+      tired: flag(saved.tired, DEFAULT_STYLE.tired),
+      strikes: flag(saved.strikes, DEFAULT_STYLE.strikes),
       mess: number(saved.mess, 0, 1, DEFAULT_STYLE.mess),
       pen: number(saved.pen, 0.3, 1.4, DEFAULT_STYLE.pen),
       ink: saved.ink === null || /^#[0-9a-f]{6}$/.test(saved.ink ?? '') ? saved.ink! : DEFAULT_STYLE.ink,

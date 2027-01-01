@@ -1,6 +1,6 @@
 import type { Glyph, Scene } from './merge.ts';
 
-export type Group = 'letters' | 'greek' | 'math' | 'marks' | 'unknown';
+export type Group = 'letters' | 'digits' | 'greek' | 'math' | 'marks' | 'unknown';
 
 export interface Entry {
   sym: string | null;
@@ -9,12 +9,13 @@ export interface Entry {
   sample: Glyph;
 }
 
-export const GROUPS: Group[] = ['unknown', 'math', 'greek', 'letters', 'marks'];
+export const GROUPS: Group[] = ['unknown', 'math', 'greek', 'letters', 'digits', 'marks'];
 
 export function groupOf(sym: string | null): Group {
   if (sym === null) return 'unknown';
   if (/^\p{Script=Greek}$/u.test(sym)) return 'greek';
-  if (/^[\p{Script=Latin}\d]$/u.test(sym) && sym.codePointAt(0)! < 0x250) return 'letters';
+  if (/^\d$/.test(sym)) return 'digits';
+  if (/^\p{Script=Latin}$/u.test(sym) && sym.codePointAt(0)! < 0x250) return 'letters';
   if (/^[⃗.,:;!?'"’‘“”()[\]\-–—&%#@*/•ˆ˜¯˙¨´`˘ˇ˚¸§†‡©®$€…]$/u.test(sym)) return 'marks';
   return 'math';
 }

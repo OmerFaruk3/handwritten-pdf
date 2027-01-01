@@ -1,10 +1,14 @@
-import { height, multiply, width, type Box, type Matrix } from '../scene/geometry.ts';
+import { hash, random } from '../hand/random.ts';
+import { NEAT, swayer, tiredness, uneven, type Freedom, type Sway } from '../hand/sway.ts';
+import { height, width, type Box, type Matrix } from '../scene/geometry.ts';
 import type { Glyph, Scene } from '../scene/merge.ts';
+import { moved } from '../scene/move.ts';
 import type { Rule } from '../scene/read.ts';
 import type { SolidBlock, TextBlock } from './blocks.ts';
 import { PAPER, type Paper } from './paper.ts';
-import { isFormula, isLetter, type Ink, type Token } from './rows.ts';
+import { boxOf, isFormula, isLetter, type Ink, type Token } from './rows.ts';
 import type { StoryBlock } from './story.ts';
+import { scribbleOver, slipOf } from './strike.ts';
 
 /** PDF'in basılı kalan şekli: hangi sayfanın neresinden alınıp nereye konacağı. */
 export interface Clip {
@@ -59,8 +63,9 @@ const CLEAR = 0.12;
 /**
  * Blokları defter sayfalarına dizer. Yazı satır çizgilerine oturur; satır içi formül bölünmez, ayrı
  * satırdaki denklem, tablo ve şekil tek parça taşınır. `pace`: elin kelime genişliğinin basılıya oranı.
+ * `freedom`: satırların hizadan ne kadar ayrılacağı.
  */
-export function layoutNotebook(blocks: StoryBlock[], paper: Paper, body: number, pace: number): NotebookPage[] {
+export function layoutNotebook(blocks: StoryBlock[], paper: Paper, body: number, pace: number, freedom: Freedom = NEAT): NotebookPage[] {
   const { pitch, left, right, top, bottom } = PAPER.measures(paper);
   const em = pitch * SIZE;
   const room = right - left;
@@ -71,6 +76,17 @@ export function layoutNotebook(blocks: StoryBlock[], paper: Paper, body: number,
   };
   const start = (page: number): Cursor => ({ page, floor: top - pitch, base: top - pitch });
   const isTop = (c: Cursor) => c.base <= top - pitch;
+  const sways: ((y: number) => Sway)[] = [];
+  const swayAt = (page: number, y: number) => (sways[page] ??= swayer(freedom, `defter ${page + 1}`, PAPER.height))(y);
+  /** Bundan sonra yazılacak satırın sayfası ve yaklaşık yeri. */
+  const next = (c: Cursor): [page: number, y: number] => (c.base + pitch > bottom + 1 ? [c.page + 1, top] : [c.page, isTop(c) ? top : c.base + pitch]);
+  const nextSway = (c: Cursor) => swayAt(...next(c));
+  /** Yorulan elin yazısı büyür. */
+  const growth = (c: Cursor) => (freedom.tired ? 1 + 0.09 * tiredness(next(c)[1], PAPER.height) : 1);
+  /** Satırın çizgiden ayrılması. Çizgili kâğıtta el çizgiyi izler, düz kâğıtta satır daha çok eğilir. */
+  const stray = (sway: Sway, x: number) => pitch * (paper.kind === 'plain' ? 0.42 : 0.13) * (sway.rise * ((x - left) / room - 0.3) + 0.4 * sway.lift);
+  /** Tek parça taşınan denklemin veya şeklin yana kayması; kenarlardan taşmaz. */
+  const aside = (sway: Sway, x: number, wide: number) => Math.min(Math.max(sway.start * 0.7 * em, Math.min(0, left - x)), Math.max(0, right - wide - x));
 
   /** Verilen yükseklikteki yazının oturacağı ilk satır çizgisi. */
   function seat(at: Cursor, ascent: number, descent: number, clear = CLEAR): Cursor {
@@ -81,10 +97,11 @@ export function layoutNotebook(blocks: StoryBlock[], paper: Paper, body: number,
     return { page: at.page, base, floor: base + descent };
   }
 
-  function placeText(block: TextBlock & { tokens: Token[] }, previous: StoryBlock | undefined, at: Cursor): Placing {
+  function placeText(block: TextBlock & { tokens: Token[]; id: string }, previous: StoryBlock | undefined, at: Cursor): Placing {
     const ratio = textRatio(block, body);
     const size = em * ratio;
     const items: Placement[] = [];
+    const r = random(hash(freedom.seed, 'aralık', block.id));
     const marker = atomsOf(block.marker, size, pace, room);
     const markerWidth = marker.reduce((sum, a, i) => sum + a.width + (i > 0 ? WORD_SPACE * size : 0), 0);
     const indent = marker.length > 0 ? Math.max(Math.min(block.indent, 7) * em, markerWidth + 0.45 * size) : Math.min(block.indent, 7) * em;
@@ -96,25 +113,47 @@ export function layoutNotebook(blocks: StoryBlock[], paper: Paper, body: number,
       const y = cursor.floor + 0.35 * pitch;
       const { page } = cursor;
       const color = block.tokens[0]?.glyphs[0]?.color ?? '#000000';
-      items.push({ page, put: (s) => s.rules.push({ box: { x0: left, y0: y, x1: left + 6 * em, y1: y + 0.5 }, color }) });
+      const from = left + aside(nextSway(cursor), left, 6 * em);
+      items.push({ page, put: (s) => s.rules.push({ box: { x0: from, y0: y, x1: from + 6 * em, y1: y + 0.5 }, color }) });
       cursor = { ...cursor, floor: y + 0.1 * em };
     }
-    const lines = fill(atomsOf(block.tokens, size, pace, room - indent), room - indent, first, (atom) => (block.center && block.rows.length === 1 && atom.gap > 1.5 ? Math.min(atom.gap, 2.5) : WORD_SPACE) * size);
-    lines.forEach((line, i) => {
+    const slips = freedom.strikes && (block.role === 'body' || block.role === 'item');
+    const atoms = atomsOf(block.tokens, size, pace, room - indent, slips ? freedom.seed : null);
+    const gapOf = (atom: Atom) => (block.center && block.rows.length === 1 && atom.gap > 1.5 ? Math.min(atom.gap, 2.5) : WORD_SPACE * uneven(r, freedom.free)) * size;
+    for (let i = 0, done = 0; done < atoms.length; i++) {
+      const sway = nextSway(cursor);
+      const inset = indent + (i === 0 ? first : 0);
+      // Satır başı kenar çizgisine dayanmaz.
+      let shift = Math.max(sway.start * em * (block.center ? 0.5 : 1), -Math.min(0.7 * em, 9) - Math.max(0, inset));
+      let space = room - inset - (block.center ? 0 : shift + sway.end * em);
+      let grow = growth(cursor);
+      const widest = atoms[done]!.width;
+      if (widest * grow > space) {
+        // Satırı dolduran uzun formül olduğu gibi yazılır, sayfadan taşmaz.
+        grow = 1;
+        shift = Math.min(shift, Math.max(0, room - inset - widest));
+        space = room - inset - (block.center ? 0 : shift);
+      }
+      const line = fill(atoms, done, space / grow, gapOf);
+      done += line.atoms.length;
       const parts = i === 0 ? [...marker, ...line.atoms] : line.atoms;
-      const [ascent, descent] = [Math.max(0.7 * size, ...parts.map((a) => a.ascent)), Math.max(0.2 * size, ...parts.map((a) => a.descent))];
+      const [ascent, descent] = [grow * Math.max(0.7 * size, ...parts.map((a) => a.ascent)), grow * Math.max(0.2 * size, ...parts.map((a) => a.descent))];
       // Denklemin alt simgeleri, altındaki cümleye değmesin.
       cursor = seat(cursor, ascent, descent, i === 0 && previous?.kind === 'solid' ? 0.35 : CLEAR);
       const { page, base } = cursor;
-      const from = left + (block.center ? (room - line.width) / 2 : indent + (i === 0 ? first : 0));
-      line.atoms.forEach((atom, k) => items.push({ page, put: (s) => atom.put(s, from + line.x[k]!, base) }));
-      let x = left + indent - markerWidth - 0.45 * size;
+      const middle = left + (room - line.width * grow) / 2;
+      const from = block.center ? middle + Math.min(Math.max(shift, left - middle), Math.max(0, middle - left)) : left + inset + shift;
+      line.atoms.forEach((atom, k) => {
+        const x = from + line.x[k]! * grow;
+        items.push({ page, put: (s) => atom.put(s, x, base + stray(sway, x), grow) });
+      });
+      let x = left + indent + shift - markerWidth - 0.45 * size;
       if (i === 0) for (const atom of marker) {
         const here = x;
-        items.push({ page, put: (s) => atom.put(s, here, base) });
+        items.push({ page, put: (s) => atom.put(s, here, base + stray(sway, here), 1) });
         x += atom.width + WORD_SPACE * size;
       }
-    });
+    }
     return { items, end: cursor };
   }
 
@@ -128,7 +167,8 @@ export function layoutNotebook(blocks: StoryBlock[], paper: Paper, body: number,
       cursor = start(at.page + 1);
       y = top - 0.8 * pitch;
     }
-    const x = left + (room - width(box) * scale) / 2;
+    const middle = left + (room - width(box) * scale) / 2;
+    const x = middle + aside(swayAt(cursor.page, y), middle, width(box) * scale);
     const [dx, dy] = [x - box.x0 * scale, y - box.y0 * scale];
     const put = (s: Sheet) => {
       s.sources.add(block.page);
@@ -144,9 +184,11 @@ export function layoutNotebook(blocks: StoryBlock[], paper: Paper, body: number,
     const size = Math.max(block.size, 0.85 * body);
     const widest = Math.max(0, ...block.numbers.map((n) => (width(n.box) * em) / size));
     const space = widest > 0 ? room - widest - 0.8 * em : room;
-    const scale = Math.min(em / size, space / width(block.box));
+    const scale = Math.min((em * growth(at)) / size, space / width(block.box));
     const wide = width(block.box) * scale;
-    const x = left + (block.center ? Math.max(0, Math.min((room - wide) / 2, space - wide)) : 0);
+    const neat = left + (block.center ? Math.max(0, Math.min((room - wide) / 2, space - wide)) : 0);
+    const sway = nextSway(at);
+    const x = neat + Math.min(aside(sway, neat, wide), Math.max(0, left + space - wide - neat));
     const dx = x - block.box.x0 * scale;
     const items: Placement[] = [];
     let cursor = at;
@@ -167,7 +209,8 @@ export function layoutNotebook(blocks: StoryBlock[], paper: Paper, body: number,
     for (const number of block.numbers) {
       const near = bases.reduce((a, b) => (Math.abs(b.from - number.base) < Math.abs(a.from - number.base) ? b : a));
       const k = em / size;
-      items.push({ page: near.page, put: (s) => move(number, [k, 0, 0, k, right - number.box.x1 * k, near.base - number.base * k], s) });
+      const edge = right - Math.min(0.5, 0.35 * Math.abs(swayAt(near.page, near.base).end)) * em;
+      items.push({ page: near.page, put: (s) => move(number, [k, 0, 0, k, edge - number.box.x1 * k, near.base - number.base * k], s) });
     }
     return { items, end: cursor };
   }
@@ -245,14 +288,18 @@ interface Atom {
   width: number;
   ascent: number;
   descent: number;
-  put: (sheet: Sheet, x: number, base: number) => void;
+  /** `grow`: satırın büyütülmesi. */
+  put: (sheet: Sheet, x: number, base: number, grow: number) => void;
 }
 
-function atomsOf(tokens: Token[], size: number, pace: number, room: number): Atom[] {
+/** `slips`: karalanacak kelimeleri seçen tohum; karalama istenmiyorsa null. */
+function atomsOf(tokens: Token[], size: number, pace: number, room: number, slips: number | null = null): Atom[] {
   const atoms: Atom[] = [];
   let group: Token[] = [];
   const close = () => {
     if (group.length === 0) return;
+    const slip = slips !== null && group.length === 1 ? slipOf(group[0]!, slips, group[0]!.page) : null;
+    if (slip) atoms.push(struck(atomOf([slip], size, pace), slip, size));
     const whole = atomOf(group, size, pace);
     // Satırdan uzun formül, yalnızca işleçlerin yanında bölünür.
     const parts = whole.width > room && group.length > 1 ? group.map((t) => atomOf([t], size, pace)) : [whole];
@@ -293,15 +340,16 @@ function atomOf(tokens: Token[], size: number, pace: number): Atom {
     width: wide,
     ascent,
     descent,
-    put: (sheet, from, base) => {
-      for (const { token, map, scale, at } of parts) {
+    put: (sheet, from, base, grow) => {
+      for (const { token, map, scale: printed, at: start } of parts) {
+        const [scale, at] = [printed * grow, start * grow];
         const dy = base - token.base * scale;
         sheet.sources.add(token.page);
         for (const g of ordered(token.glyphs)) {
           const { x: gx, stretch } = map(g.box);
           const glyph = moved(g, [scale * stretch, 0, 0, scale, from + at + gx * scale - g.box.x0 * scale * stretch, dy]);
           // Açılan harfin payı kelime boşluğuna taşarsa iki kelime bitişik yazılır.
-          glyph.advance = Math.min(glyph.advance, from + wide - glyph.origin[0]);
+          glyph.advance = Math.min(glyph.advance, from + wide * grow - glyph.origin[0]);
           sheet.glyphs.push(glyph);
         }
         for (const r of token.rules) {
@@ -312,6 +360,18 @@ function atomOf(tokens: Token[], size: number, pace: number): Atom {
     },
   };
 }
+
+/** Yanlış başlanan kelime, üstündeki karalamayla birlikte. */
+const struck = (atom: Atom, token: Token, size: number): Atom => ({
+  ...atom,
+  // Karalama kelimenin biraz dışına taşar.
+  width: atom.width + 0.25 * size,
+  put(sheet, x, base, grow) {
+    const before = sheet.glyphs.length;
+    atom.put(sheet, x, base, grow);
+    sheet.rules.push(scribbleOver(boxOf(sheet.glyphs.slice(before)), base, size * grow, token.glyphs[0]!.color));
+  },
+});
 
 /** Sembolleri PDF'teki yazılış sırasına dizer; `lim` gibi sözcüklerin harfleri art arda gelir. */
 const ordered = (glyphs: Glyph[]) => [...glyphs].sort((a, b) => a.raw[0]! - b.raw[0]!);
@@ -346,26 +406,20 @@ interface TextLine {
   width: number;
 }
 
-/** Satırları sırayla doldurur. `first`: ilk satırın girintisi. */
-function fill(atoms: Atom[], room: number, first: number, gapOf: (atom: Atom) => number): TextLine[] {
-  const lines: TextLine[] = [];
-  let line: TextLine = { atoms: [], x: [], width: 0 };
-  let space = room - first;
-  for (const atom of atoms) {
-    const gap = gapOf(atom);
-    if (line.atoms.length > 0 && line.width + gap + atom.width > space) {
-      lines.push(line);
-      line = { atoms: [], x: [], width: 0 };
-      space = room;
-    }
+/** `from` sırasındaki parçadan başlayarak tek satır doldurur; `space` satırın boyudur. */
+function fill(atoms: Atom[], from: number, space: number, gapOf: (atom: Atom) => number): TextLine {
+  const line: TextLine = { atoms: [], x: [], width: 0 };
+  for (const atom of atoms.slice(from)) {
+    const first = line.atoms.length === 0;
+    const gap = first ? 0 : gapOf(atom);
+    if (!first && line.width + gap + atom.width > space) break;
     // Girintili satıra sığmayan uzun formül girintinin içine doğru kaydırılır.
-    const x = line.atoms.length > 0 ? line.width + gap : Math.min(0, space - atom.width);
+    const x = first ? Math.min(0, space - atom.width) : line.width + gap;
     line.atoms.push(atom);
     line.x.push(x);
     line.width = x + atom.width;
   }
-  if (line.atoms.length > 0) lines.push(line);
-  return lines;
+  return line;
 }
 
 // ─── Taşıma ──────────────────────────────────────────────────────────────────
@@ -373,20 +427,4 @@ function fill(atoms: Atom[], room: number, first: number, gapOf: (atom: Atom) =>
 function move(ink: Ink, m: Matrix, sheet: Sheet) {
   for (const g of ordered(ink.glyphs)) sheet.glyphs.push(moved(g, m));
   for (const r of ink.rules) sheet.rules.push({ color: r.color, box: { x0: m[0] * r.box.x0 + m[4], x1: m[0] * r.box.x1 + m[4], y0: m[3] * r.box.y0 + m[5], y1: m[3] * r.box.y1 + m[5] } });
-}
-
-/** Sembolü döndürmeden taşır ve ölçekler. */
-export function moved(g: Glyph, m: Matrix): Glyph {
-  const [kx, , , ky, dx, dy] = m;
-  return {
-    ...g,
-    size: g.size * ky,
-    box: { x0: kx * g.box.x0 + dx, x1: kx * g.box.x1 + dx, y0: ky * g.box.y0 + dy, y1: ky * g.box.y1 + dy },
-    origin: [kx * g.origin[0] + dx, ky * g.origin[1] + dy],
-    outline: g.outline.map((o) => ({ path: o.path, matrix: multiply(m, o.matrix) })),
-    ...(g.tied && { tied: g.tied.map((o) => ({ path: o.path, matrix: multiply(m, o.matrix) })) }),
-    advance: g.advance * kx,
-    ...(g.barFrom === undefined ? {} : { barFrom: kx * g.barFrom + dx }),
-    from: g,
-  };
 }

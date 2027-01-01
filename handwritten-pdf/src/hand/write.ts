@@ -4,15 +4,17 @@ import type { Rule } from '../scene/read.ts';
 import { fitInto, reader, type Alphabet } from './alphabet.ts';
 import { densify, drawingBox, EVEN, inkPath, mapDrawing, vary, type Drawing, type Stroke } from './ink.ts';
 import { hash, random, spread, type Random } from './random.ts';
+import { tiredness, type Freedom } from './sway.ts';
 
-export interface Style {
+export interface Style extends Freedom {
   /** 0: her harf aynı, 1: çok dağınık. */
   mess: number;
   /** 10 punto yazıda kalem kalınlığı, punto. */
   pen: number;
   /** Mürekkep rengi; null ise PDF'teki renkler. Renkli yazılar her durumda rengini korur. */
   ink: string | null;
-  seed: number;
+  /** Kalem bazı yerlerde koyu, bazı yerlerde soluk yazar. */
+  flow: boolean;
 }
 
 /** Mürekkebe çevrilmiş tek harf çeşidi, eğimiyle birlikte. Birim em; sayfada yalnızca taşınır ve daralır. */
@@ -204,14 +206,30 @@ function root(d: Drawing, t: Box, bar: number): Drawing {
 
 // ─── Sayfaya yazma ───────────────────────────────────────────────────────────
 
-/** Sahnedeki her sembol ve çizgi için tam olarak bir çizim döner. */
-export function writeScene(scene: Scene, hand: Hand, page: number): Placed[] {
+/** Taşınmış sembolün asıl yeri: satırlar oynasa da harfler aynı biçimde kalır. */
+export const home = (g: Glyph): Box => (g.from ?? g).box;
+
+/**
+ * Sahnedeki her sembol ve çizgi için tam olarak bir çizim döner. `seat`: sembolün rastgeleliğini belirleyen yer.
+ */
+export function writeScene(scene: Scene, hand: Hand, page: number, seat = (g: Glyph): Box => g.box): Placed[] {
   const { style } = hand;
   // Her kelimenin rastgeleliği kendi yerinden gelir: bir kelime düzeltilince sayfanın kalanı yerinden oynamaz.
   let r = random(0);
-  const reseed = (box: Box) => (r = random(hash(style.seed, 'sayfa', page, Math.round(box.x0 * 4), Math.round(box.y1 * 4))));
+  /** Yorulan elin dağınıklığı; dinlenmiş elde 1. */
+  let tired = 1;
+  /** Kalemin o anda ne kadar soluk yazdığı. */
+  let pale = 0;
+  const flow = flowOf(style, page);
+  /** `from`: rastgeleliğin geldiği yer, `at`: yazının sayfadaki yeri. `word`: kelimenin kendi koyuluğu da olur. */
+  const reseed = (from: Box, at: Box, word: boolean, name = 'sayfa') => {
+    const seed = hash(style.seed, name, page, Math.round(from.x0 * 4), Math.round(from.y1 * 4));
+    r = random(seed);
+    tired = style.tired ? 1 + tiredness(at.y1, scene.height) : 1;
+    pale = flow(at.x0, at.y1, word ? ((seed >>> 9) & 255) / 255 : 0.5);
+  };
   const drift = drifter(style, page);
-  const tint = (color: string) => (style.ink && isDark(color) ? style.ink : color);
+  const tint = (color: string) => faded(style.ink && isDark(color) ? style.ink : color, pale);
   const lastUsed = new Map<Shelf, number>();
   const out: Placed[] = [];
 
@@ -226,11 +244,14 @@ export function writeScene(scene: Scene, hand: Hand, page: number): Placed[] {
 
   function put(l: Local, stamp: Stamp, x: number, y: number, stretchX: number, freedom: number) {
     const size = l.glyph.size;
-    const m = style.mess * freedom;
+    const m = style.mess * freedom * tired;
     const [dx, dy] = [spread(r) * m * 0.03 * size, spread(r) * m * 0.035 * size];
     const matrix = multiply(l.toPage, [stretchX * size, 0, 0, size, x + dx, y + dy]);
     const [px, py] = drift(...apply(matrix, centerX(stamp.box), centerY(stamp.box)));
-    out.push({ stamp, matrix: [matrix[0], matrix[1], matrix[2], matrix[3], matrix[4] + px, matrix[5] + py], color: tint(l.glyph.color) });
+    const place: Matrix = [matrix[0], matrix[1], matrix[2], matrix[3], matrix[4] + px, matrix[5] + py];
+    const color = tint(l.glyph.color);
+    // Karalanan harf yazı değil şekildir: kopyalanan metne karışmaz.
+    out.push(l.glyph.struck ? { stamp: null, path: transformPath(stamp.path, place), color } : { stamp, matrix: place, color });
   }
 
   function asPrinted(glyph: Glyph) {
@@ -270,7 +291,7 @@ export function writeScene(scene: Scene, hand: Hand, page: number): Placed[] {
     const start = run[0]!.box.x0 + 0.05 * size;
     const span = run.at(-1)!.box.x1 - 0.05 * size - start;
     const k = Math.min(1.15, Math.max(0.62, span / natural));
-    const lift = spread(r) * style.mess * 0.05 * size;
+    const lift = spread(r) * style.mess * tired * 0.05 * size;
     let x = start + (span - natural * k) / 2;
     items.forEach((item, i) => {
       const { l, stamp } = item!;
@@ -285,14 +306,15 @@ export function writeScene(scene: Scene, hand: Hand, page: number): Placed[] {
   for (let i = 0; i < locals.length; ) {
     let end = i + 1;
     while (end < locals.length && sameWord(locals[end - 1]!, locals[end]!)) end++;
-    reseed(locals[i]!.glyph.box);
+    const { glyph } = locals[i]!;
+    reseed(seat(glyph), glyph.box, end - i > 1, glyph.struck ? 'karalanan' : 'sayfa');
     if (end - i > 1) word(locals.slice(i, end));
     else alone(locals[i]!);
     i = end;
   }
   for (const rule of scene.rules) {
-    reseed(rule.box);
-    out.push({ stamp: null, path: handLine(rule, style, drift, r), color: tint(rule.color) });
+    reseed(rule.box, rule.box, false);
+    out.push({ stamp: null, path: rule.scribble ? scribble(rule, style, drift, r) : handLine(rule, style, drift, r), color: tint(rule.color) });
   }
   return out;
 }
@@ -329,7 +351,7 @@ const UPPER = /^\p{Lu}$/u;
 /** Aynı satırda, aynı boyda, aralarında kelime boşluğu olmayan iki harf. Formül değişkenleri tek tek yazılır. */
 function sameWord(a: Local, b: Local): boolean {
   const [g, h] = [a.glyph, b.glyph];
-  if (g.math || h.math || g.sym === null || h.sym === null || !IN_WORD.test(g.sym) || !IN_WORD.test(h.sym)) return false;
+  if (g.math || h.math || g.struck !== h.struck || g.sym === null || h.sym === null || !IN_WORD.test(g.sym) || !IN_WORD.test(h.sym)) return false;
   const size = g.size;
   // Başlıklardaki küçük büyük harfler (`Tʀᴀɴꜱꜰᴏʀᴍᴇʀ`) iki ayrı boyla basılır ama tek kelimedir.
   const caps = UPPER.test(g.sym) && UPPER.test(h.sym) && Math.abs(size - h.size) < 0.3 * size;
@@ -364,6 +386,23 @@ const isDark = (color: string) => {
   return Math.max(n >> 16, (n >> 8) & 255, n & 255) < 90;
 };
 
+/** Mürekkebin koyuluğu yazı boyunca yavaşça değişir. Sonuç 0 (koyu) ile 1 (soluk) arasında, birkaç basamaklıdır. */
+function flowOf(style: Style, page: number) {
+  if (!style.flow) return () => 0;
+  const r = random(hash(style.seed, 'mürekkep', page));
+  const [a, b] = [r() * 6.283, r() * 6.283];
+  return (x: number, y: number, word: number) => {
+    const wave = 0.5 + 0.3 * Math.sin(x / 71 + y / 9.1 + a) + 0.2 * Math.sin(x / 33 - y / 37 + b) + 0.24 * (word - 0.5);
+    return Math.round(7 * Math.min(1, Math.max(0, wave))) / 7;
+  };
+}
+
+/** Soluk yazan kalemin rengi. */
+function faded(color: string, pale: number): string {
+  if (pale === 0) return color;
+  return `#${[1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16)).map((v) => Math.round(v + (255 - v) * 0.34 * pale).toString(16).padStart(2, '0')).join('')}`;
+}
+
 /** Sayfa boyunca yavaşça değişen kayma: satırlar hafifçe dalgalanır, bir denklemin parçaları birlikte kayar. */
 function drifter(style: Style, page: number) {
   const r = random(hash(style.seed, 'dalga', page));
@@ -391,6 +430,33 @@ function handLine(rule: Rule, style: Style, drift: (x: number, y: number) => [nu
     const t = u / length;
     const v = wobble * (0.6 * Math.sin(3.1 * t + f) + 0.4 * Math.sin(7.3 * t + g)) + tilt * (t - 0.5);
     const [x, y] = flat ? [box.x0 + u, centerY(box) + v] : [centerX(box) + v, box.y0 + u];
+    const [dx, dy] = drift(x, y);
+    return [x + dx, y + dy];
+  });
+  return inkPath(drawing, pen);
+}
+
+/** Yanlış kelimenin üstündeki karalama: bir iki düz çizgi ya da sıkışık bir kıvrım. */
+function scribble({ box }: Rule, style: Style, drift: (x: number, y: number) => [number, number], r: Random): number[] {
+  const [w, h] = [width(box), height(box)];
+  const pen = style.pen * Math.sqrt(h / 5.2);
+  const strokes: Stroke[] = [];
+  if (r() < 0.6) {
+    for (let k = r() < 0.55 ? 1 : 2; k > 0; k--) {
+      const y = box.y0 + h * (0.38 + 0.3 * r());
+      const lean = spread(r) * 0.22 * h;
+      strokes.push(densify([box.x0 - 0.1 * h * r(), y + lean, EVEN, box.x0 + w * (0.3 + 0.4 * r()), y + spread(r) * 0.12 * h, EVEN, box.x1 + 0.15 * h * r(), y - lean, EVEN], h / 4));
+    }
+  } else {
+    const turns = Math.max(3, Math.round(w / (0.42 * h)));
+    const stroke: Stroke = [];
+    for (let t = 0; t <= turns; t += 1 / 14) {
+      const angle = 6.283 * t;
+      stroke.push(box.x0 + (w * t) / turns + 0.3 * h * Math.cos(angle), centerY(box) + h * (0.42 + 0.06 * Math.sin(2.3 * t)) * Math.sin(angle) * (t < 0.3 ? 0.7 : 1), EVEN);
+    }
+    strokes.push(stroke);
+  }
+  const drawing = mapDrawing(strokes, (x, y) => {
     const [dx, dy] = drift(x, y);
     return [x + dx, y + dy];
   });

@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, test } from 'vitest';
 import { notebookOf, openDocument, writeSheet, type Doc } from '../src/document.ts';
+import { DEFAULT_STYLE } from '../src/hand/store.ts';
 import { createHand, WORD_GAP } from '../src/hand/write.ts';
 import type { NotebookPage } from '../src/notebook/layout.ts';
 import { PAPER, type Paper } from '../src/notebook/paper.ts';
@@ -142,7 +143,7 @@ for (const [path, kind] of [
   test(`${path}: indirilen defterdeki yazı geri okunur`, async () => {
     const { doc, story } = await open(path);
     const paper: Paper = { kind, pitch: 8 };
-    const hand = createHand({}, { mess: 0.5, pen: 0.65, ink: '#1b2f7a', seed: 1 });
+    const hand = createHand({}, DEFAULT_STYLE);
     const sheets = notebookOf({ story, pace: 1 }, main(story), paper);
     const written = sheets.map((sheet) => ({ placed: writeSheet(sheet, hand), clips: sheet.clips }));
     const bytes = await writeNotebook(doc.background, doc.pages.map((p) => p.transform), written, paper);

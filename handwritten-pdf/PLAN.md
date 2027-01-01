@@ -1,6 +1,6 @@
 # PDF'i kendi el yazına çeviren site: plan
 
-Son güncelleme: 1 Ocak 2027. Durum: A0-A8 bitti. Site yayında: https://omerfaruk3.github.io/handwritten-pdf/
+Son güncelleme: 1 Ocak 2027. Durum: A0-A9 bitti. Site yayında: https://omerfaruk3.github.io/handwritten-pdf/
 
 ## Hedef
 
@@ -190,6 +190,17 @@ A8'de kullanıcının seçtiği dört özellik.
 - **Birden fazla yazı.** Her yazının kendi harfleri, kalemi, mürekkebi ve dağınıklığı vardır. Tek yazısı olanın kayıtları eski yerinde durur.
 - **Taranmış kâğıt görünümü.** Kâğıt dokusu, hafif gölge ve eğiklik; önizlemede ve inen dosyada aynıdır. Açıkken PDF, sayfa resimlerinden oluşur: yazı seçilemez. "Resim olarak indir" tek sayfada JPEG, çok sayfada zip verir; 200 dpi.
 
+### 10. Doğal yazı
+
+A9'da kullanıcının isteği: satırlar cetvelle hizalanmış gibi durmasın.
+
+- **Serbest satırlar** (0-1 arası kaydırıcı, varsayılan orta). Satır başları ve sonları birkaç milimetre oynar, kenar sayfanın altına doğru yavaşça kayar, satırlar hafif eğilir, kelime araları eşit olmaz. Denklem, şekil ve numara tek parça kayar. "PDF ile aynı" düzende oynama küçüktür: satır, yanındaki sütuna veya şekle olan uzaklığın en çok üçte biri kadar taşar; tablo, şekil ve basılı zemine yapışık yazı yerinden oynamaz.
+- **Yorulma** (varsayılan açık). Sayfa sonuna doğru yazı %7-9 büyür ve dağılır, yeni sayfada toparlanır.
+- **Mürekkep farkı** (varsayılan açık). Koyuluk yazı boyunca yavaşça değişir; bir renk en çok sekiz tona ayrılır, dosya şişmez.
+- **Karalama** (varsayılan kapalı). Kelimeye yanlış başlanır, üstü çizilir, doğrusu ardından eksiksiz yazılır. Yanlış harfler PDF'e yazı değil şekil olarak girer: aramaya ve kopyalanan metne karışmaz. "PDF ile aynı" düzende yalnızca sağında yer olan kısa satırlarda görülür.
+
+Ayarlar her yazının kendisine aittir. Kaydırıcı oynarken harflerin biçimi değişmez, yalnızca yerleri değişir.
+
 ## Araçlar
 
 | İş | Araç | Lisans |
@@ -224,6 +235,7 @@ Her aşama ayrı bir sohbette yapılabilir. Aşama sonunda bu dosya ve `CLAUDE.m
 | A6 ✔ | Telefon uyumu, hız, iki dil, yayın; sitede depoya bağlantı (Texo'nun lisansı ister) | Site herkese açık adreste çalışıyor |
 | A7 ✔ | Yeni arayüz: ayarlar ile sayfa yan yana, telefonda alt sekmeler, yeni açılış ekranı | Ayar değişince sayfa, hiç kaydırmadan gözün önünde değişiyor |
 | A8 ✔ | Sayfa seçme, sayfada kelime ve formül düzeltme, birden fazla yazı, taranmış kâğıt görünümü ve resim indirme | Değişen kelime yalnızca kendi satırını kaydırıyor, hiçbir sembol kaybolmuyor; Chromium, Firefox ve WebKit'te deneniyor |
+| A9 ✔ | Doğal yazı: serbest satırlar, yorulma, mürekkep farkı, karalama | Satır başları ayrışıyor ama sütunlar karışmıyor, kâğıttan taşma ve kayıp sembol yok |
 
 A2 ile gerçek dosyalarda kullanılabilen bir sürüm oldu. Kullanıcının istediği tam ilk sürüm A6 ile çıktı. Bundan sonrası kullanıcının gerçek dosyalarında, kâğıdında ve telefonunda gördüğü sorunlarla belirlenir.
 

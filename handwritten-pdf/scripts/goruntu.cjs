@@ -126,6 +126,14 @@ async function fillAndShoot(path, sheets) {
         await show('pen');
         await mess.scrollIntoViewIfNeeded();
         await changesPage('dağınıklık', mess, () => mess.fill('1'));
+        const free = page.locator('.pen input[type=range]').nth(1);
+        await changesPage('serbest satırlar', free, () => free.fill('1'));
+        for (const [i, habit] of ['yorulma', 'mürekkep farkı'].entries()) {
+          const box = page.locator('.habits input').nth(i);
+          await box.evaluate((e) => e.scrollIntoView({ block: 'center' }));
+          await changesPage(habit, box, () => box.click());
+          await box.click();
+        }
         await ink.scrollIntoViewIfNeeded();
         await changesPage('mürekkep', ink, () => ink.check());
         await shot('2-yazi-ayari');
@@ -191,13 +199,13 @@ async function fillAndShoot(path, sheets) {
         await size.fill(pitch);
         await page.waitForTimeout(600);
         const corner = await page.locator('[data-clips]').first().evaluate((c) => {
-          // Şeklin zemini saydam olmalı: tuvalin çoğu boş kalır.
+          // Şeklin zemini saydam olmalı: tuvalin çoğu boş kalır. Küçük ekranda ince çizgi yarı saydam çizilir.
           const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
           let [ink, black] = [0, 0];
-          for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 200) (ink++, d[i] + d[i + 1] + d[i + 2] < 60 && black++);
-          return { ink, black: black / Math.max(1, ink) };
+          for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 60) (ink++, d[i] + d[i + 1] + d[i + 2] < 60 && black++);
+          return { ink, black: black / (d.length / 4) };
         });
-        if (corner.ink === 0 || corner.black > 0.5) errors.push(`${name}: defterdeki şekil düzgün çizilmedi ${JSON.stringify(corner)}`);
+        if (corner.ink === 0 || corner.black > 0.02) errors.push(`${name}: defterdeki şekil düzgün çizilmedi ${JSON.stringify(corner)}`);
         await shot('9-defter', true);
         await page.locator('.fold').click();
         const sheet = () => page.locator('main .page').first().locator('canvas[data-ink]').getAttribute('data-ink');

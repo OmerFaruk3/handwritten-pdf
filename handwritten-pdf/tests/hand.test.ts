@@ -1,14 +1,15 @@
 import { expect, test } from 'vitest';
 import { KNOWN, reader, roots } from '../src/hand/alphabet.ts';
 import { drawingBox, inkPath, mapDrawing, type Drawing } from '../src/hand/ink.ts';
-import { fromFile, toFile } from '../src/hand/store.ts';
+import { DEFAULT_STYLE, fromFile, toFile } from '../src/hand/store.ts';
+import { NEAT } from '../src/hand/sway.ts';
 import { createHand, writeScene, type Placed, type Style } from '../src/hand/write.ts';
 import { centerX, centerY, transformBox } from '../src/scene/geometry.ts';
-import { inventory } from '../src/scene/inventory.ts';
+import { groupOf, inventory } from '../src/scene/inventory.ts';
 import { BASIC, coverage, neededFor, nextLetter } from '../src/ui/letters.ts';
 import { scenes } from './helpers.ts';
 
-const style: Style = { mess: 0.5, pen: 0.65, ink: '#1b2f7a', seed: 1 };
+const style: Style = { ...DEFAULT_STYLE, ...NEAT, flow: false };
 const line = (...points: number[]): Drawing => [points];
 const [{ scene }] = (await scenes('tests/fixtures/math-cm.pdf')) as [Awaited<ReturnType<typeof scenes>>[0]];
 
@@ -154,4 +155,10 @@ test('az noktalı hızlı çizgi de tam kalınlıkta çıkar', () => {
   for (let i = 3; i < path.length - 1; i += 5) points.push([path[i + 3]!, path[i + 4]!]);
   const area = Math.abs(points.reduce((sum, [x, y], i) => sum + x * points[(i + 1) % points.length]![1] - points[(i + 1) % points.length]![0] * y, 0) / 2);
   expect(area).toBeGreaterThan(0.6 * 0.045);
+});
+
+test('çizim listesinde harfler, rakamlar ve Yunan harfleri ayrı başlıktadır', () => {
+  expect([...'eğIA'].map(groupOf)).toEqual(['letters', 'letters', 'letters', 'letters']);
+  expect([...'0179'].map(groupOf)).toEqual(['digits', 'digits', 'digits', 'digits']);
+  expect([groupOf('π'), groupOf('∑'), groupOf('!'), groupOf(null)]).toEqual(['greek', 'math', 'marks', 'unknown']);
 });

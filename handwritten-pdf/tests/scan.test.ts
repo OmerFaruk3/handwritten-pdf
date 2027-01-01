@@ -3,6 +3,7 @@ import { createCanvas } from '@napi-rs/canvas';
 import { OPS } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { beforeAll, describe, expect, test } from 'vitest';
 import { backgroundOf, notebookOf, openDocument, scannedPage, withPage, writePage, type Doc } from '../src/document.ts';
+import { DEFAULT_STYLE } from '../src/hand/store.ts';
 import { createHand } from '../src/hand/write.ts';
 import { storyOf } from '../src/notebook/story.ts';
 import { writePdf } from '../src/pdf/export.ts';
@@ -18,7 +19,7 @@ import { overlapX, overlapY } from '../src/scene/geometry.ts';
 import { replay } from './replay.ts';
 
 const ASSETS = 'node_modules/pdfjs-dist/';
-const hand = createHand({}, { mess: 0.5, pen: 0.65, ink: '#1b2f7a', seed: 1 });
+const hand = createHand({}, DEFAULT_STYLE);
 const canvas = createCanvas as unknown as MakeCanvas;
 
 /** Benzer görünen işaretler aynı sayılır: tarama `·` ile `⋅` arasındaki farkı göstermez. */

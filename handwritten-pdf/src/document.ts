@@ -1,8 +1,10 @@
 import { rewrite, type Edit } from './edit/rewrite.ts';
 import type { Alphabet } from './hand/alphabet.ts';
 import { DEFAULT_STYLE } from './hand/store.ts';
-import { createHand, paceOf, writeScene, type Hand, type Placed } from './hand/write.ts';
+import type { Freedom } from './hand/sway.ts';
+import { createHand, home, paceOf, writeScene, type Hand, type Placed } from './hand/write.ts';
 import { layoutNotebook, type NotebookPage } from './notebook/layout.ts';
+import { loosen, type Loose } from './notebook/loosen.ts';
 import type { Paper } from './notebook/paper.ts';
 import { isLetter } from './notebook/rows.ts';
 import type { Story, StoryBlock } from './notebook/story.ts';
@@ -149,7 +151,10 @@ export const backgroundOf = (doc: Doc): Promise<Uint8Array> =>
         doc.pages.map((p) => p.scan?.background ?? p.number - 1),
       );
 
-export const writePage = (page: DocPage, hand: Hand): Placed[] => writeScene(page.scene, hand, page.number);
+/** Sayfanın satırları serbest bırakılmış hâli; "PDF ile aynı" düzende yazılan budur. */
+export const looseOf = (page: DocPage, hand: Hand): Loose => loosen(page.scene, hand.style, page.number);
+
+export const writePage = (page: DocPage, hand: Hand): Placed[] => writeScene(looseOf(page, hand).scene, hand, page.number, home);
 
 /** Defter düzeninin girdisi: belgenin bölümleri ve bu elin kelimeye ayırdığı yer. */
 export interface Notes {
@@ -166,6 +171,6 @@ export function paceFor(story: Story, alphabet: Alphabet): number {
 }
 
 /** Seçilen bölümleri, verilen sırayla defter sayfalarına dizer. */
-export const notebookOf = ({ story, pace }: Notes, blocks: StoryBlock[], paper: Paper): NotebookPage[] => layoutNotebook(blocks, paper, story.body, pace);
+export const notebookOf = ({ story, pace }: Notes, blocks: StoryBlock[], paper: Paper, freedom?: Freedom): NotebookPage[] => layoutNotebook(blocks, paper, story.body, pace, freedom);
 
-export const writeSheet = (page: NotebookPage, hand: Hand): Placed[] => writeScene(page.scene, hand, page.number);
+export const writeSheet = (page: NotebookPage, hand: Hand): Placed[] => writeScene(page.scene, hand, page.number, home);

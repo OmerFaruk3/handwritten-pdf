@@ -34,6 +34,8 @@ export interface Mark {
 export interface Rule {
   box: Box;
   color: string;
+  /** PDF'te yoktur: karalanan kelimenin üstüne çekilen çizgi. */
+  scribble?: true;
 }
 
 /** Basılı kalan şekil: resim, eğri, renkli kutu, grafik ekseni. `panel`: içine yazı konabilen düz dikdörtgen. */

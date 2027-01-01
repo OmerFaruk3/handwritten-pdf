@@ -4,6 +4,7 @@ import { backgroundOf, openDocument, withEdits, withPages, writePage, type Doc }
 import { compose, latexOf, readingOf } from '../src/edit/compose.ts';
 import { formatPages, parsePages } from '../src/edit/pages.ts';
 import { printOf, rewrite, segmentsOf, wordsOf, type Edit, type Word } from '../src/edit/rewrite.ts';
+import { DEFAULT_STYLE } from '../src/hand/store.ts';
 import { createHand } from '../src/hand/write.ts';
 import { storyOf } from '../src/notebook/story.ts';
 import { writePdf } from '../src/pdf/export.ts';
@@ -88,9 +89,19 @@ describe('sayfada düzeltme', () => {
     expect(next.rules.length).toBe(scene.rules.length + 1);
   });
 
+  test('bir kelime değişince serbest satırlarda öbür satırlar yerinden oynamaz', () => {
+    const hand = createHand({}, { ...DEFAULT_STYLE, free: 1 });
+    const word = find('preserves');
+    const edited = withEdits(doc, 1, [change(word, 'korur')]);
+    const lineOf = (page: (typeof doc.pages)[number]) => writePage(page, hand).flatMap((p) => (p.stamp && Math.abs(p.matrix[5] - word.box.y1) > 14 ? [`${p.stamp.sym} ${p.matrix[4].toFixed(3)} ${p.matrix[5].toFixed(3)} ${p.color}`] : []));
+    const [before, after] = [lineOf(doc.pages[0]!), lineOf(edited.pages[0]!)];
+    expect(before.length).toBeGreaterThan(500);
+    expect(after).toEqual(before);
+  });
+
   test('düzeltme, PDF kaydında da yerine geçer', async () => {
     const edited = withEdits(doc, 1, [change(find('preserves'), 'korur')]);
-    const hand = createHand({}, { mess: 0.5, pen: 0.65, ink: '#1b2f7a', seed: 1 });
+    const hand = createHand({}, DEFAULT_STYLE);
     const bytes = await writePdf(await backgroundOf(edited), edited.pages.map((p) => ({ transform: p.transform, placed: writePage(p, hand) })));
     const pdf = await openPdf(bytes, ASSETS);
     const text = (await (await pdf.getPage(1)).getTextContent()).items.map((i) => ('str' in i ? i.str : '')).join('');

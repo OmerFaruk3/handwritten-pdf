@@ -40,7 +40,7 @@ picture(
   'ornek-el-yazisi.webp',
   writePage(page, createHand({}, { ...DEFAULT_STYLE, seed: 3 })).map((p) => ({
     d: svgPath([{ path: p.stamp ? p.stamp.path : p.path, matrix: p.stamp ? p.matrix : [1, 0, 0, 1, 0, 0] }]),
-    color: INK,
+    color: p.color,
   })),
 );
 

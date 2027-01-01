@@ -10,6 +10,8 @@ export interface Glyph extends Mark {
   unit?: number;
   /** Yalnızca bitişik basılmış harflerin (`ﬁ`) ilkinde: hepsinin PDF'teki ortak dış hattı. Tek harfin örneği olamaz, bu yüzden `outline` boştur. */
   tied?: Mark['outline'];
+  /** PDF'te yoktur: yanlış yazılıp karalanan kelimenin harfi. Sembol sayımına ve kopyalanan metne girmez. */
+  struck?: true;
   /** Başka yere taşınmış sembolün aslı; defterdeki kelimenin PDF'teki yeri bununla bulunur. */
   from?: Glyph;
 }

@@ -1,9 +1,10 @@
 import { createContext, memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { writePage, writeSheet, type Doc, type DocPage, type Scan } from '../document';
+import { looseOf, writePage, writeSheet, type Doc, type DocPage, type Scan } from '../document';
 import { wordsOf, type Word } from '../edit/rewrite';
 import type { Hand, Placed } from '../hand/write';
 import type { Texts } from '../i18n';
 import type { NotebookPage } from '../notebook/layout';
+import type { Loose } from '../notebook/loosen';
 import { PAPER, paperLines, type Paper } from '../notebook/paper';
 import { renderPage, renderPart } from '../pdf/open';
 import { isDoubtful } from '../scan/pages';
@@ -101,7 +102,7 @@ export function Pages({ doc, hand, view, texture, onFix, onEdit, t }: ShownProps
           height={page.scene.height}
           label={t.page(page.number)}
           aged={written && texture ? { texture, number: page.number } : null}
-          over={written && (page.scan ? <Pieces page={page} scan={page.scan} onFix={onFix} t={t} /> : <PageWords number={page.number} scene={page.scene} onEdit={onEdit} t={t} />)}
+          over={written && (page.scan ? <Pieces page={page} scan={page.scan} loose={looseOf(page, hand)} onFix={onFix} t={t} /> : <PageWords number={page.number} scene={page.scene} loose={looseOf(page, hand)} onEdit={onEdit} t={t} />)}
         >
           <Printed key={view} page={written ? page.background : page.original} />
           {written ? <PageInk page={page} hand={hand} /> : <Unread page={page} />}
@@ -176,15 +177,17 @@ function Sheet({ width, height, label, aged, over, children }: { width: number; 
 }
 
 /** Taranmış sayfanın parçaları: şüpheliler işaretlidir, hepsine dokunup düzeltilebilir. */
-function Pieces({ page, scan: { read, written }, onFix, t }: { page: DocPage; scan: Scan; onFix: (spot: Spot) => void; t: Texts }) {
+function Pieces({ page, scan: { read, written }, loose, onFix, t }: { page: DocPage; scan: Scan; loose: Loose; onFix: (spot: Spot) => void; t: Texts }) {
   if (!read) return <p className="waiting">{t.scan.waiting}</p>;
   const [w, h] = [read.width / 100, read.height / 100];
+  const scale = page.scene.width / read.width;
   return (
     <div className="pieces">
       {read.pieces.map((piece) => {
         if (piece.verdict === 'gone') return null;
         const doubtful = isDoubtful(piece, written.get(piece.id) ?? null);
         const { x0, y0, x1, y1 } = piece.box;
+        const [dx, dy] = loose.shiftAt({ x0: x0 * scale, y0: y0 * scale, x1: x1 * scale, y1: y1 * scale }).map((v) => v / scale) as [number, number];
         return (
           <button
             key={piece.id}
@@ -192,7 +195,7 @@ function Pieces({ page, scan: { read, written }, onFix, t }: { page: DocPage; sc
             // Yüzlerce kelimenin her biri klavyede durak olmasın; şüpheliler olsun.
             tabIndex={doubtful ? 0 : -1}
             aria-label={t.scan.piece(piece.value, doubtful)}
-            style={{ left: `${(x0 - 4) / w}%`, top: `${(y0 - 4) / h}%`, width: `${(x1 - x0 + 8) / w}%`, height: `${(y1 - y0 + 8) / h}%` }}
+            style={{ left: `${(x0 + dx - 4) / w}%`, top: `${(y0 + dy - 4) / h}%`, width: `${(x1 - x0 + 8) / w}%`, height: `${(y1 - y0 + 8) / h}%` }}
             onClick={() => onFix({ page: page.number, id: piece.id })}
           />
         );
@@ -231,8 +234,16 @@ const Words = memo(function Words({ places, width: w, height: h, onEdit, t }: { 
   );
 });
 
-function PageWords({ number, scene, onEdit, t }: { number: number; scene: Scene; onEdit: (spot: EditSpot) => void; t: Texts }) {
-  const places = useMemo(() => wordsOf(scene).map((word) => ({ word, box: word.box, page: number })), [scene, number]);
+function PageWords({ number, scene, loose, onEdit, t }: { number: number; scene: Scene; loose: Loose; onEdit: (spot: EditSpot) => void; t: Texts }) {
+  const places = useMemo(
+    () =>
+      wordsOf(scene).map((word) => {
+        const [dx, dy] = loose.shiftAt(word.box, true);
+        const { x0, y0, x1, y1 } = word.box;
+        return { word, box: { x0: x0 + dx, y0: y0 + dy, x1: x1 + dx, y1: y1 + dy }, page: number };
+      }),
+    [scene, loose, number],
+  );
   return <Words places={places} width={scene.width} height={scene.height} onEdit={onEdit} t={t} />;
 }
 

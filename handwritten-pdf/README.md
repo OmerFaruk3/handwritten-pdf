@@ -11,6 +11,7 @@ Neler yapar:
 - Ekranda harf çizme; çizilmeyen sembolleri hazır el yazısıyla tamamlama
 - Yazdırılabilir şablonu doldurup fotoğrafından harfleri alma
 - Her harfi biraz farklı yazma, dağınıklık, kalem ve mürekkep ayarı
+- Satırları hizadan ayırma, sayfa sonunda yorulma, yer yer solan mürekkep, istenirse karalanmış kelimeler
 - Özenli ve hızlı gibi birden fazla yazıyı ayrı ayrı saklayıp aralarında geçme
 - Uzun PDF'in yalnızca istenen sayfalarını çevirme
 - Sayfadaki bir kelimeye veya formüle dokunup değiştirme, silme

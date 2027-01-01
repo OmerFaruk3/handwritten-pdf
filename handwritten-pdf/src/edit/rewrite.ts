@@ -1,10 +1,10 @@
 import { separatorOf } from '../notebook/blocks.ts';
-import { moved } from '../notebook/layout.ts';
 import { regionsOf } from '../notebook/regions.ts';
 import { boxOf, isFormula, rowsOf, text, tokensOf, type Row, type Token } from '../notebook/rows.ts';
 import { bodySize } from '../notebook/story.ts';
 import { centerX, centerY, height, overlapX, overlapY, width, type Box } from '../scene/geometry.ts';
 import type { Glyph, Scene } from '../scene/merge.ts';
+import { moved } from '../scene/move.ts';
 import type { Rule } from '../scene/read.ts';
 
 /** Yeni yazılan kelime ya da formül. Başlangıcı taban çizgisinin soludur, birimi punto. */

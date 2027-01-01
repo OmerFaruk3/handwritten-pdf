@@ -2,13 +2,14 @@ import { readFileSync } from 'node:fs';
 import { PDFDocument } from '@cantoo/pdf-lib';
 import { expect, test } from 'vitest';
 import { openDocument, writePage } from '../src/document.ts';
+import { DEFAULT_STYLE } from '../src/hand/store.ts';
 import { createHand } from '../src/hand/write.ts';
 import { writePdf } from '../src/pdf/export.ts';
 import { openPdf } from '../src/pdf/open.ts';
 import { OPS } from 'pdfjs-dist/legacy/build/pdf.mjs';
 
 const ASSETS = 'node_modules/pdfjs-dist/';
-const hand = createHand({}, { mess: 0.5, pen: 0.65, ink: '#1b2f7a', seed: 1 });
+const hand = createHand({}, DEFAULT_STYLE);
 
 async function convert(data: Uint8Array) {
   const doc = (await openDocument(new File([data as Uint8Array<ArrayBuffer>], 'deneme.pdf'), ASSETS, () => {}, () => false))!;
