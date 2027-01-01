@@ -15,6 +15,12 @@ export interface Mark {
   box: Box;
   /** Yazı boyu, punto. */
   size: number;
+  /** Harfin taban çizgisindeki başlangıcı. */
+  origin: [x: number, y: number];
+  /** Sonraki harfin başlayacağı yere uzaklık, punto. Kelime boşluğu bununla ölçülür: italik `f` harfi komşusunun üstüne taşar. */
+  advance: number;
+  /** Yazı yönü, radyan. Yan yatmış yazıda sıfırdan farklıdır. */
+  angle: number;
   color: string;
   font: string;
   code: number;
@@ -30,11 +36,18 @@ export interface Rule {
   color: string;
 }
 
+/** Basılı kalan şekil: resim, eğri, renkli kutu, grafik ekseni. `panel`: içine yazı konabilen düz dikdörtgen. */
+export interface Graphic {
+  box: Box;
+  panel: boolean;
+}
+
 export interface RawScene {
   width: number;
   height: number;
   marks: Mark[];
   rules: Rule[];
+  graphics: Graphic[];
   /** PDF'teki toplam karakter sayısı, boşluklar dahil. */
   total: number;
   /** Mürekkebi olmayan karakterler: boşluklar ve görünmez yazı. */
@@ -89,6 +102,9 @@ interface GraphicsState {
   leading: number;
   rise: number;
   mode: number;
+  dashed: boolean;
+  /** Çizimin sınırlandığı kutu. */
+  clip: Box | null;
   textMatrix: Matrix;
   x: number;
   y: number;
@@ -103,11 +119,16 @@ const MAX_RULE = 3;
 
 /** Sayfadaki karakterleri ve düz çizgileri, yerleri ve renkleriyle okur. */
 export async function readScene(page: PDFPageProxy, encodings: FontEncodings = new Map()): Promise<RawScene> {
-  const list = (await page.getOperatorList()) as OperatorList;
+  const list = (await page.getOperatorList({ annotationMode: 0 })) as OperatorList; // Notlar ve form alanları olduğu gibi kalır.
   const viewport = page.getViewport({ scale: 1 });
-  const scene: RawScene = { width: viewport.width, height: viewport.height, marks: [], rules: [], total: 0, blank: 0 };
+  const scene: RawScene = { width: viewport.width, height: viewport.height, marks: [], rules: [], graphics: [], total: 0, blank: 0 };
   const fonts = new Map<string, TextFont>();
   const boxes = new Map<string, { path: ArrayLike<number>; box: Box | null }>();
+  /** Eğri, eğik çizgi ve resimlerin kutuları: grafik ve şekillerin parçaları. */
+  const shapes: Box[] = [];
+  const keep = (box: Box, panel = false) => {
+    if (box.x1 > box.x0 && box.y1 > box.y0) scene.graphics.push({ box, panel });
+  };
 
   function font(id: string): TextFont | null {
     const cached = fonts.get(id);
@@ -191,6 +212,9 @@ export async function readScene(page: PDFPageProxy, encodings: FontEncodings = n
         math: known?.math ?? false,
         box: box!,
         size: Math.hypot(matrix[2], matrix[3]) * f.sizeFactor,
+        origin: [matrix[4], matrix[5]],
+        advance: Math.abs(advance * scaleX) * Math.hypot(start[0], start[1]),
+        angle: Math.abs(matrix[1]) < 1e-3 * Math.abs(matrix[0]) && matrix[0] > 0 ? 0 : Math.atan2(matrix[1], matrix[0]),
         color: s.fill,
         font: f.pdf.name ?? '',
         code: glyph.originalCharCode,
@@ -224,14 +248,34 @@ export async function readScene(page: PDFPageProxy, encodings: FontEncodings = n
     font,
     text: showText,
     path: (s, op, path) => {
-      if (isPainted(op)) scene.rules.push(...rulesOf(path, s, op));
+      if (!isPainted(op)) return;
+      const rules = s.dashed && isStroked(op) ? [] : rulesOf(path, s, op).filter((r) => inside(r.box, s.clip));
+      scene.rules.push(...rules);
+      const local = pathBox(path);
+      if (!local) return;
+      const box = intersect(s.clip, transformBox(s.ctm, local));
+      const shape = isShape(path, s.ctm);
+      if (shape) shapes.push(box);
+      // Beyaz dolgu görünmez; sayfa zemini ve yazı altlığı olarak kullanılır.
+      const visible = isStroked(op) || s.fill !== '#ffffff';
+      if (visible && rules.length < parts(path)) keep(grow(box, isStroked(op) ? 0.5 : 0), !shape);
     },
+    shading: (s) => s.clip && keep(s.clip),
     image: (s, solid) => {
-      if (!solid) return;
       const box = transformBox(s.ctm, UNIT);
+      if (!solid) {
+        shapes.push(intersect(s.clip, box));
+        keep(shapes.at(-1)!);
+        return;
+      }
       if (Math.min(width(box), height(box)) <= MAX_RULE) scene.rules.push({ box, color: s.fill });
+      else keep(intersect(s.clip, box), true);
     },
   });
+  const rules = withoutFigures(scene.rules, shapes);
+  const drawn = new Set(rules);
+  for (const rule of scene.rules) if (!drawn.has(rule)) keep(rule.box);
+  scene.rules = rules;
   return scene;
 }
 
@@ -250,6 +294,8 @@ const initial = (): GraphicsState => ({
   leading: 0,
   rise: 0,
   mode: 0,
+  dashed: false,
+  clip: null,
   textMatrix: IDENTITY,
   x: 0,
   y: 0,
@@ -263,6 +309,8 @@ interface Handlers {
   path: (s: GraphicsState, op: number, path: ArrayLike<number>) => void;
   /** `solid`: tek renkli 1x1 maske. Eski dvips dosyaları çizgileri böyle yazar. */
   image: (s: GraphicsState, solid: boolean) => void;
+  /** Kırpma alanını dolduran renk geçişi. */
+  shading?: (s: GraphicsState) => void;
 }
 
 /** pdf.js komut listesini, ekrana çizmeden, yalnızca konumları izleyerek yürütür. */
@@ -274,6 +322,7 @@ function run(list: OperatorList, s: GraphicsState, on: Handlers) {
     const saved = stack.pop();
     if (saved) Object.assign(s, saved);
   };
+  let clipping = false;
   const move = (x: number, y: number) => {
     s.x = s.lineX += x;
     s.y = s.lineY += y;
@@ -310,6 +359,7 @@ function run(list: OperatorList, s: GraphicsState, on: Handlers) {
       case OPS.setGState:
         for (const [key, value] of a[0]) {
           if (key === 'LW') s.lineWidth = value;
+          else if (key === 'D') s.dashed = value[0]?.length > 0;
           else if (key === 'Font') {
             s.font = on.font?.(value[0]) ?? null;
             s.size = value[1];
@@ -318,6 +368,13 @@ function run(list: OperatorList, s: GraphicsState, on: Handlers) {
         break;
       case OPS.setLineWidth:
         s.lineWidth = a[0];
+        break;
+      case OPS.setDash:
+        s.dashed = a[0]?.length > 0;
+        break;
+      case OPS.clip:
+      case OPS.eoClip:
+        clipping = true;
         break;
       case OPS.setFillRGBColor:
         s.fill = a[0];
@@ -369,7 +426,15 @@ function run(list: OperatorList, s: GraphicsState, on: Handlers) {
         on.text?.(s, a[0]);
         break;
       case OPS.constructPath:
-        if (a[1]?.[0]) on.path(s, a[0], a[1][0]);
+        if (a[1]?.[0]) {
+          on.path(s, a[0], a[1][0]);
+          const area = clipping && pathBox(a[1][0]);
+          if (area) s.clip = intersect(s.clip, transformBox(s.ctm, area));
+        }
+        clipping = false;
+        break;
+      case OPS.shadingFill:
+        on.shading?.(s);
         break;
       case OPS.paintSolidColorImageMask:
         on.image(s, true);
@@ -383,40 +448,97 @@ function run(list: OperatorList, s: GraphicsState, on: Handlers) {
   }
 }
 
+const grow = (b: Box, by: number): Box => ({ x0: b.x0 - by, y0: b.y0 - by, x1: b.x1 + by, y1: b.y1 + by });
+/** Yoldaki ayrı parça sayısı. */
+function parts(path: ArrayLike<number>): number {
+  let count = 0;
+  for (let i = 0; i < path.length; ) {
+    const op = path[i++];
+    if (op === Draw.Move) count++;
+    i += op === Draw.Close ? 0 : op === Draw.Curve ? 6 : op === Draw.Quadratic ? 4 : 2;
+  }
+  return count;
+}
+
+const intersect = (a: Box | null, b: Box): Box =>
+  a ? { x0: Math.max(a.x0, b.x0), y0: Math.max(a.y0, b.y0), x1: Math.min(a.x1, b.x1), y1: Math.min(a.y1, b.y1) } : b;
+/** Kırpılan çizgi (grafikte eksen dışına taşan doğru gibi) elle yeniden çizilmez, olduğu gibi kalır. */
+const inside = (b: Box, clip: Box | null) => !clip || (b.x0 > clip.x0 - 1 && b.x1 < clip.x1 + 1 && b.y0 > clip.y0 - 1 && b.y1 < clip.y1 + 1);
+
 const STROKES = new Set<number>([OPS.stroke, OPS.closeStroke, OPS.fillStroke, OPS.eoFillStroke, OPS.closeFillStroke, OPS.closeEOFillStroke]);
 const FILLS = new Set<number>([OPS.fill, OPS.eoFill, OPS.fillStroke, OPS.eoFillStroke, OPS.closeFillStroke, OPS.closeEOFillStroke, OPS.rawFillPath]);
 const isStroked = (op: number) => STROKES.has(op);
 const isPainted = (op: number) => STROKES.has(op) || FILLS.has(op);
 
+/**
+ * Grafik eksenleri gibi, bir şeklin parçası olan çizgileri ayıklar. Eğriler ve ok uçları basılı kaldığı
+ * için eksen elle çizilirse onlardan kopar. Şekle değen çizgi ve ona değen öbür çizgiler şeklindir;
+ * bütünüyle şeklin içinde duran çizgi değildir, çünkü çerçeve içindeki kesir de öyle durur.
+ */
+function withoutFigures(rules: Rule[], shapes: Box[]): Rule[] {
+  const touches = (a: Box, b: Box) => a.x0 < b.x1 + 0.5 && a.x1 > b.x0 - 0.5 && a.y0 < b.y1 + 0.5 && a.y1 > b.y0 - 0.5;
+  const within = (a: Box, b: Box) => a.x0 > b.x0 + 0.5 && a.x1 < b.x1 - 0.5 && a.y0 > b.y0 + 0.5 && a.y1 < b.y1 - 0.5;
+  const left = new Set(rules);
+  const queue = rules.filter((r) => shapes.some((s) => touches(r.box, s) && !within(r.box, s)));
+  for (const rule of queue) left.delete(rule);
+  for (let figure = queue.pop(); figure; figure = queue.pop()) {
+    for (const rule of left) {
+      if (!touches(rule.box, figure.box)) continue;
+      left.delete(rule);
+      queue.push(rule);
+    }
+  }
+  return rules.filter((r) => left.has(r));
+}
+
+/** Yolda eğri veya eğik parça var mı? */
+function isShape(path: ArrayLike<number>, ctm: Matrix): boolean {
+  let [px, py] = [0, 0];
+  for (let i = 0; i < path.length; ) {
+    const cmd = path[i++];
+    if (cmd === Draw.Close) continue;
+    if (cmd !== Draw.Move && cmd !== Draw.Line) return true;
+    const [x, y] = apply(ctm, path[i]!, path[i + 1]!);
+    i += 2;
+    if (cmd === Draw.Line && Math.abs(x - px) > 0.05 && Math.abs(y - py) > 0.05) return true;
+    [px, py] = [x, y];
+  }
+  return false;
+}
+
 /** Yoldaki yatay ve dikey düz çizgiler. Eğri veya eğik parça içeren yol şekildir, çizgi sayılmaz. */
 function rulesOf(path: ArrayLike<number>, s: GraphicsState, op: number): Rule[] {
+  return straightLines(path, s.ctm, FILLS.has(op), s.lineWidth).map((box) => ({ box, color: FILLS.has(op) ? s.fill : s.stroke }));
+}
+
+export function straightLines(path: ArrayLike<number>, ctm: Matrix, filled: boolean, lineWidth: number): Box[] {
   const shapes: [number, number][][] = [];
   for (let i = 0; i < path.length; ) {
     const cmd = path[i++];
     if (cmd === Draw.Close) continue;
     if (cmd !== Draw.Move && cmd !== Draw.Line) return [];
-    const point = apply(s.ctm, path[i]!, path[i + 1]!);
+    const point = apply(ctm, path[i]!, path[i + 1]!);
     i += 2;
     if (cmd === Draw.Move || shapes.length === 0) shapes.push([point]);
     else shapes.at(-1)!.push(point);
   }
-  const rules: Rule[] = [];
+  const rules: Box[] = [];
   const straight = (a: number, b: number) => Math.abs(a - b) < 0.05;
   for (const points of shapes) {
     if (points.length < 2) continue;
     const xs = points.map((p) => p[0]);
     const ys = points.map((p) => p[1]);
     const box: Box = { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) };
-    if (!FILLS.has(op)) {
-      const half = (s.lineWidth * Math.sqrt(Math.abs(s.ctm[0] * s.ctm[3] - s.ctm[1] * s.ctm[2]))) / 2;
-      if (straight(box.y0, box.y1)) rules.push({ box: { ...box, y0: box.y0 - half, y1: box.y1 + half }, color: s.stroke });
-      else if (straight(box.x0, box.x1)) rules.push({ box: { ...box, x0: box.x0 - half, x1: box.x1 + half }, color: s.stroke });
+    if (!filled) {
+      const half = (lineWidth * Math.sqrt(Math.abs(ctm[0] * ctm[3] - ctm[1] * ctm[2]))) / 2;
+      if (straight(box.y0, box.y1)) rules.push({ ...box, y0: box.y0 - half, y1: box.y1 + half });
+      else if (straight(box.x0, box.x1)) rules.push({ ...box, x0: box.x0 - half, x1: box.x1 + half });
       continue;
     }
     const isRectangle =
       (points.length === 4 || points.length === 5) &&
       points.every(([x, y]) => (straight(x, box.x0) || straight(x, box.x1)) && (straight(y, box.y0) || straight(y, box.y1)));
-    if (isRectangle && Math.min(width(box), height(box)) <= MAX_RULE) rules.push({ box, color: s.fill });
+    if (isRectangle && Math.min(width(box), height(box)) <= MAX_RULE) rules.push(box);
   }
-  return rules.filter((r) => Math.max(width(r.box), height(r.box)) > 0);
+  return rules.filter((r) => Math.max(width(r), height(r)) > 0);
 }

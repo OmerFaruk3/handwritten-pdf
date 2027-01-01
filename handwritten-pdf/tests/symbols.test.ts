@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
+import { identifier } from '../src/symbols/identify.ts';
 import { scenes } from './helpers.ts';
 
 /** [LaTeX komutu, beklenen semboller]. Elle gözden geçirildi, ayrı bir LaTeX motoruyla doğrulandı. */
@@ -43,4 +44,14 @@ test.each(['cm', 'times', 'tx', 'otf'])('504 LaTeX komutu %s fontunda doğru tan
   expect(wrong).toEqual([]);
   // Sayı sabit: bir sembol kaybolursa "fontta yok" sayılıp gözden kaçmasın.
   expect(checked).toBe(font === 'otf' ? 449 : 504);
+});
+
+test("Word'ün özel kodlu madde işaretleri ve Symbol harfleri tanınır", () => {
+  const read = (name: string, code: number) =>
+    identifier({ name, composite: true, widths: new Map() })(1, String.fromCodePoint(0xf000 + code))?.sym;
+  expect(read('ABCDEF+SymbolMT', 0xb7)).toBe('•');
+  expect(['a', 'j', 'f', 'W'].map((c) => read('Symbol', c.charCodeAt(0)))).toEqual(['α', 'φ', 'ϕ', 'Ω']);
+  expect([0xa3, 0xb3, 0xce, 0xd6, 0xe5, 0xf2].map((c) => read('Symbol', c))).toEqual(['≤', '≥', '∈', '√', '∑', '∫']);
+  expect([0xa7, 0xd8, 0xfc].map((c) => read('ABCDEF+Wingdings-Regular', c))).toEqual(['▪', '‣', '✓']);
+  expect(read('Wingdings3', 0xa7)).toBeUndefined();
 });

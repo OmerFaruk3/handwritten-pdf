@@ -2,9 +2,19 @@
 
 PDF'leri kendi el yazına çeviren web sitesi. Denklemler ve matematik sembolleri önceliklidir. Her şey tarayıcıda çalışır, dosyalar cihazdan çıkmaz.
 
-Durum: geliştiriliyor. Şu an PDF'i açıyor ve içindeki bütün harf ve sembolleri tanıyor; el yazısına çevirme henüz yok. Ayrıntılar: [PLAN.md](PLAN.md).
+Durum: geliştiriliyor. Şu an çalışanlar:
+
+- LaTeX ve Word'den çıkan PDF'leri, sayfa düzenini bozmadan el yazısına çevirip indirme
+- Aynı PDF'i çizgili, kareli veya düz defter kâğıdına yeniden dizme; bölümleri çıkarma ve sırasını değiştirme
+- Ekranda harf çizme; çizilmeyen sembolleri hazır el yazısıyla tamamlama
+- Yazdırılabilir şablonu doldurup fotoğrafından harfleri alma
+- Her harfi biraz farklı yazma, dağınıklık, kalem ve mürekkep ayarı
+
+Henüz yok: taranmış PDF. Ayrıntılar: [PLAN.md](PLAN.md).
 
 ```bash
 npm ci
 npm run dev
 ```
+
+Hazır el yazısının kaynağı ve lisansı: [src/hand/LICENSE-ready.txt](src/hand/LICENSE-ready.txt).

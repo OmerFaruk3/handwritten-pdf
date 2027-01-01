@@ -1,0 +1,81 @@
+% Defter düzeninin deneme belgesi: iki sütun, üst başlık, sayfa numarası, dipnot, tablo, şekil,
+% satır sonunda bölünen kelimeler, satır içi ve ayrı satırda denklemler.
+% Her paragraf sırayla SIRA01, SIRA02 … ile başlar; testler okuma sırasını buradan denetler.
+% Derleme: pdflatex iki-sutun.tex
+\documentclass[twocolumn,10pt]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[a4paper,margin=2cm]{geometry}
+\usepackage{lmodern,amsmath,amssymb,amsthm,booktabs,tikz,fancyhdr}
+\pagestyle{fancy}\fancyhf{}\fancyhead[C]{Two column test paper}\fancyfoot[C]{\thepage}
+\newcount\sira
+\newcommand{\s}{\global\advance\sira1 SIRA\ifnum\sira<10 0\fi\the\sira\ }
+\newcommand{\dolgu}{Convergence of the approximation follows from standard considerations, because every continuous transformation of a compact neighbourhood preserves differentiability and the corresponding representation remains bounded. }
+\title{A Two Column Paper about Convergence}
+\author{First Author \and Second Author}
+\date{}
+\begin{document}
+\maketitle
+\thispagestyle{fancy}
+\begin{abstract}
+\s This abstract describes a well-known method. \dolgu
+\end{abstract}
+\section{Introduction}
+\s \dolgu Let $f(x)=\sum_{k=0}^{n}a_kx^k$ be a polynomial with $a_n\neq 0$, and let $\alpha\in\mathbb{R}$. \dolgu
+
+\s The energy is\footnote{\s This footnote explains the energy in a few words.}
+\begin{equation}
+E(u)=\int_{\Omega}\frac{|\nabla u(x)|^2}{2}\,dx+\lambda\sum_{i=1}^{N}\left(\frac{u_i}{1+u_i^2}\right)^2 .
+\end{equation}
+Here $\lambda>0$ is fixed. \dolgu \dolgu
+
+\s \dolgu
+\begin{align}
+a_{11}x_1+a_{12}x_2&=b_1,\\
+a_{21}x_1+a_{22}x_2&=\frac{b_2}{\sqrt{1+\lambda^2}} .
+\end{align}
+
+\s \dolgu \dolgu
+
+\subsection{A list}
+\s We need three things.
+\begin{itemize}
+\item \s The first item is long enough to continue on the following line of the column.
+\item \s The second item contains $\frac{a+b}{c}\le\varepsilon$ and some words after it.
+\end{itemize}
+
+\s \dolgu \dolgu
+
+\begin{proof}
+\s The claim is a well-known consequence of compactness, and nothing else has to be shown here.
+\end{proof}
+
+\s \dolgu \dolgu
+
+\begin{table}[b]
+\centering
+\caption{Values of the constant.}
+\begin{tabular}{lcc}
+\toprule
+Method & $n=10$ & $n=100$\\
+\midrule
+Euler & $0.125$ & $0.012$\\
+Runge & $0.031$ & $0.001$\\
+\bottomrule
+\end{tabular}
+\end{table}
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}
+\draw[->] (-2.2,0)--(2.4,0) node[right]{$x$};
+\draw[->] (0,-0.2)--(0,1.8) node[above]{$y$};
+\draw[thick,blue,domain=-2:2,samples=50] plot (\x,{1.5*exp(-\x*\x)});
+\end{tikzpicture}
+\caption{The bell curve.}
+\end{figure}
+
+\section{Results}
+\s \dolgu \dolgu \dolgu
+
+\s \dolgu \dolgu
+\end{document}

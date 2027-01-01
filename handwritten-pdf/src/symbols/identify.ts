@@ -1,5 +1,6 @@
 import { familyStyle, fontFamily, isBoldFont, isMathItalic } from './families.ts';
 import { symbolFromGlyphName } from './glyph-names.ts';
+import { officeSymbol } from './office.ts';
 import { normalize, styled } from './normalize.ts';
 import data from './tex-fonts.json' with { type: 'json' };
 
@@ -40,7 +41,8 @@ export function identifier(font: FontFacts): Identify {
   const math = isMathItalic(measured ?? family);
   const byCode = table ? tables[families[table]!] : undefined;
 
-  const identify = (code: number, unicode: string) => {
+  const identify = (code: number, given: string) => {
+    const unicode = [...given].map((c) => officeSymbol(font.name, c) ?? c).join('');
     let sym = byCode?.[code] ?? null;
     if (!sym && texNames && !font.composite) {
       const name = font.differences?.get(code);

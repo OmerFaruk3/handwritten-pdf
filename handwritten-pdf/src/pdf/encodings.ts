@@ -1,4 +1,4 @@
-import { PDFArray, PDFDict, PDFDocument, PDFName, PDFNumber } from 'pdf-lib';
+import { PDFArray, PDFDict, PDFDocument, PDFName, PDFNumber } from '@cantoo/pdf-lib';
 
 interface Encoding {
   /** Kod -> karakter adı. pdf.js bu bilgiyi vermez. */
@@ -16,7 +16,7 @@ export async function readEncodings(data: Uint8Array): Promise<FontEncodings> {
   const result: FontEncodings = new Map();
   let doc: PDFDocument;
   try {
-    doc = await PDFDocument.load(data, { updateMetadata: false });
+    doc = await PDFDocument.load(data, { updateMetadata: false, password: '' });
   } catch {
     return result;
   }

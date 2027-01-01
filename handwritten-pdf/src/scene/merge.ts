@@ -1,6 +1,6 @@
 import * as P from '../symbols/pieces.ts';
-import { centerX, centerY, height, overlapX, overlapY, union, width, type Box } from './geometry.ts';
-import type { Mark, RawScene, Rule } from './read.ts';
+import { IDENTITY, Draw, centerX, centerY, height, overlapX, overlapY, union, width, type Box } from './geometry.ts';
+import type { Graphic, Mark, RawScene, Rule } from './read.ts';
 
 /** Yazılmaya hazır tek sembol. */
 export interface Glyph extends Mark {
@@ -13,6 +13,9 @@ export interface Scene {
   height: number;
   glyphs: Glyph[];
   rules: Rule[];
+  /** Sembollere katılanlar (kök üst çizgisi gibi) dahil, sayfadaki bütün düz çizgiler. */
+  allRules: Rule[];
+  graphics: Graphic[];
   total: number;
   blank: number;
 }
@@ -24,6 +27,7 @@ const join = (sym: string, parts: Mark[]): Glyph => {
   const largest = parts.reduce((a, b) => (em(b) > em(a) ? b : a));
   return {
     ...largest,
+    advance: Math.max(...parts.map((p) => p.origin[0] + p.advance)) - largest.origin[0],
     sym,
     bold: parts.some((p) => p.bold),
     box: parts.map((p) => p.box).reduce(union),
@@ -41,7 +45,7 @@ export function mergeScene(raw: RawScene): Scene {
   glyphs = mergePairs(glyphs);
   glyphs = glyphs.map((g) => attachRadicalBar(g, rules));
   glyphs = glyphs.flatMap(splitLigature);
-  return { width: raw.width, height: raw.height, glyphs, rules: [...rules], total: raw.total, blank: raw.blank };
+  return { width: raw.width, height: raw.height, glyphs, rules: [...rules], allRules: raw.rules, graphics: raw.graphics, total: raw.total, blank: raw.blank };
 }
 
 // ─── Uzayan ayraçlar ─────────────────────────────────────────────────────────
@@ -139,7 +143,11 @@ function mergeBraces(glyphs: Glyph[], rules: Set<Rule>): Glyph[] {
     const brace = join(sorted[0]!.sym === P.TIP_UP_LEFT ? '⏟' : '⏞', sorted);
     for (const rule of rules) {
       const inside = overlapX(rule.box, brace.box) > 0.98 * width(rule.box) && overlapY(rule.box, brace.box) > 0;
-      if (inside) rules.delete(rule);
+      if (!inside) continue;
+      rules.delete(rule);
+      // Aradaki çizgi de sembolün basılı biçimine girer.
+      const { x0, y0, x1, y1 } = rule.box;
+      brace.outline.push({ path: [Draw.Move, x0, y0, Draw.Line, x1, y0, Draw.Line, x1, y1, Draw.Line, x0, y1, Draw.Close], matrix: IDENTITY });
     }
     out.push(brace);
     i = end - 1;
@@ -269,7 +277,8 @@ function accented(accent: Glyph, letter: Glyph): Glyph | null {
   const size = em(letter);
   const centered = Math.abs(centerX(accent.box) - centerX(letter.box)) < 0.3 * size;
   const gap = mark === '\u0327' ? accent.box.y0 - letter.box.y1 : letter.box.y0 - accent.box.y1;
-  return centered && gap > -0.35 * size && gap < 0.3 * size ? join(composed, [accent, letter]) : null;
+  if (!centered || gap < -0.35 * size || gap > 0.3 * size) return null;
+  return { ...join(composed, [accent, letter]), origin: letter.origin, advance: letter.advance };
 }
 
 // ─── Kök ─────────────────────────────────────────────────────────────────────
@@ -304,6 +313,7 @@ function splitLigature(glyph: Glyph): Glyph[] {
   return letters.map((sym, i) => {
     const x0 = x;
     x += (width(glyph.box) * share[i]!) / sum;
-    return { ...glyph, sym, box: { ...glyph.box, x0, x1: x }, outline: [] };
+    const end = i < letters.length - 1 ? x : glyph.origin[0] + glyph.advance;
+    return { ...glyph, sym, box: { ...glyph.box, x0, x1: x }, origin: [x0, glyph.origin[1]], advance: end - x0, outline: [] };
   });
 }
