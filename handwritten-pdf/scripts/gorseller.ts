@@ -13,23 +13,38 @@ import { svgPath } from '../src/scene/svg.ts';
 const INK = '#1b2f7a';
 const doc = (await openDocument(new File([readFileSync('public/ornek.pdf')], 'ornek.pdf'), 'node_modules/pdfjs-dist/', () => {}, () => false))!;
 const page = doc.pages[0]!;
-/** Örnek sayfadaki normal dağılım denklemi. */
-const view: Box = { x0: 206, y0: 275, x1: 390, y1: 314 };
-const inside = (b: Box) => centerX(b) > view.x0 && centerX(b) < view.x1 && centerY(b) > view.y0 && centerY(b) < view.y1;
-const scene = { ...page.scene, glyphs: page.scene.glyphs.filter((g) => inside(g.box)), rules: page.scene.rules.filter((r) => inside(r.box)) };
-const round = (d: string) => d.replace(/-?\d*\.\d+(e-?\d+)?/g, (n) => String(Number(Number(n).toFixed(2))));
-const svg = (paths: string[], color: string) =>
-  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${view.x0} ${view.y0} ${view.x1 - view.x0} ${view.y1 - view.y0}"><path fill="${color}" d="${paths.map(round).join('')}"/></svg>\n`;
+/** Örnek sayfanın açılışta gösterilen parçası: başlıktan matrislere kadar. İki resim üst üste oturur. */
+const view: Box = { x0: 52, y0: 44, x1: 543, y1: 470 };
+const WIDE = 1400;
+const zoom = WIDE / (view.x1 - view.x0);
 
-const printed = [
-  ...scene.glyphs.map((g) => svgPath(g.outline)),
+function picture(file: string, paths: { d: string; color: string }[]) {
+  const canvas = createCanvas(WIDE, Math.round((view.y1 - view.y0) * zoom));
+  const context = canvas.getContext('2d');
+  context.fillStyle = '#fff';
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  context.setTransform(zoom, 0, 0, zoom, -view.x0 * zoom, -view.y0 * zoom);
+  for (const { d, color } of paths) {
+    context.fillStyle = color;
+    context.fill(new Path2D(d));
+  }
+  writeFileSync(`public/${file}`, canvas.toBuffer('image/webp', 82));
+}
+
+picture('ornek-basili.webp', [
+  ...page.scene.glyphs.map((g) => ({ d: svgPath(g.outline), color: '#17181c' })),
   // Kökün üst çizgisi `rules` içinde yoktur, kök işaretiyle birleşmiştir.
-  ...page.scene.allRules.filter((r) => inside(r.box)).map(({ box }) => `M${box.x0} ${box.y0}H${box.x1}V${box.y1}H${box.x0}Z`),
-];
-writeFileSync('public/basili.svg', svg(printed, '#17181c'));
-const placed = writePage({ ...page, scene }, createHand({}, { ...DEFAULT_STYLE, seed: 3 }));
-writeFileSync('public/el-yazisi.svg', svg(placed.map((p) => svgPath([{ path: p.stamp ? p.stamp.path : p.path, matrix: p.stamp ? p.matrix : [1, 0, 0, 1, 0, 0] }])), INK));
+  ...page.scene.allRules.map(({ box }) => ({ d: `M${box.x0} ${box.y0}H${box.x1}V${box.y1}H${box.x0}Z`, color: '#17181c' })),
+]);
+picture(
+  'ornek-el-yazisi.webp',
+  writePage(page, createHand({}, { ...DEFAULT_STYLE, seed: 3 })).map((p) => ({
+    d: svgPath([{ path: p.stamp ? p.stamp.path : p.path, matrix: p.stamp ? p.matrix : [1, 0, 0, 1, 0, 0] }]),
+    color: INK,
+  })),
+);
 
+const round = (d: string) => d.replace(/-?\d*\.\d+(e-?\d+)?/g, (n) => String(Number(Number(n).toFixed(2))));
 // Simge: el yazısı bir integral. Telefonlar köşeleri kendileri yuvarladığı için zemin tam karedir.
 const drawing = reader({})('∫')!.samples[0]!;
 const b = drawingBox(drawing);

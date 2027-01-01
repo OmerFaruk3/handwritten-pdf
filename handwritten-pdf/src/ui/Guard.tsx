@@ -12,7 +12,7 @@ export class Guard extends Component<{ children: ReactNode }, { broken: boolean 
     if (!this.state.broken) return this.props.children;
     const t = texts[loadLang()];
     return (
-      <div className="app">
+      <div className="loading">
         <h1>{t.title}</h1>
         <p className="warn">{t.broken}</p>
         <div className="row">

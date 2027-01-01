@@ -18,8 +18,36 @@ interface Props {
   onClose: () => void;
 }
 
-export function DrawDialog({ alphabet, entries, pen, t, onChange, onClose }: Props) {
-  const dialog = useRef<HTMLDialogElement>(null);
+/** Harf çizme. Geniş ekranda sayfanın yanındaki panelde durur: kaydedilen harf sayfada hemen görünür. Dar ekranda penceredir. */
+export function DrawDialog(props: Props & { beside: boolean }) {
+  const { beside, onClose, t } = props;
+  const frame = useRef<HTMLDialogElement & HTMLDivElement>(null);
+  useEffect(() => {
+    const element = frame.current!;
+    if (beside) return element.focus({ preventScroll: true });
+    element.showModal();
+    return () => element.close();
+  }, [beside]);
+  const common = { ref: frame, 'aria-label': t.draw.title };
+  return beside ? (
+    <div {...common} className="draw beside" role="region" tabIndex={-1} onKeyDown={(e) => e.key === 'Escape' && onClose()}>
+      <Drawer {...props} />
+    </div>
+  ) : (
+    <dialog
+      {...common}
+      className="draw"
+      onCancel={(e) => {
+        e.preventDefault();
+        onClose();
+      }}
+    >
+      <Drawer {...props} />
+    </dialog>
+  );
+}
+
+function Drawer({ alphabet, entries, pen, t, onChange, onClose }: Props) {
   const needed = useMemo(() => (entries.length > 0 ? neededFor(entries) : BASIC), [entries]);
   const [skipped, setSkipped] = useState<ReadonlySet<string>>(new Set());
   const [chosen, setChosen] = useState<string | null>(null);
@@ -33,15 +61,26 @@ export function DrawDialog({ alphabet, entries, pen, t, onChange, onClose }: Pro
   const samples = sym === null ? [] : (alphabet[sym] ?? []);
   const done = needed.filter((s) => (alphabet[s]?.length ?? 0) > 0).length;
 
+  function onKeyDown(e: globalThis.KeyboardEvent) {
+    if (e.key === 'Enter' && !(e.target instanceof HTMLButtonElement)) save();
+    if (e.key.toLowerCase() === 'z' && (e.ctrlKey || e.metaKey)) setDrawing(drawing.slice(0, -1));
+  }
+  const latest = useRef(onKeyDown);
+  latest.current = onKeyDown;
+  const top = useRef<HTMLDivElement>(null);
+  // Odak çoğunlukla pencerenin kendisindedir; tuşlar oradan dinlenir.
   useEffect(() => {
-    const element = dialog.current!;
-    element.showModal();
-    return () => element.close();
+    const element = top.current!.parentElement!;
+    const listen = (e: globalThis.KeyboardEvent) => latest.current(e);
+    element.addEventListener('keydown', listen);
+    return () => element.removeEventListener('keydown', listen);
   }, []);
 
   function pick(next: string | null) {
     setChosen(next);
     setDrawing([]);
+    // Sembol listenin aşağısından seçildiyse çizim kutusu yeniden görünür.
+    if (next !== null) top.current!.scrollIntoView({ block: 'start' });
   }
 
   function save() {
@@ -56,20 +95,8 @@ export function DrawDialog({ alphabet, entries, pen, t, onChange, onClose }: Pro
   }
 
   return (
-    <dialog
-      ref={dialog}
-      className="draw"
-      aria-label={t.draw.title}
-      onCancel={(e) => {
-        e.preventDefault();
-        onClose();
-      }}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter' && !(e.target instanceof HTMLButtonElement)) save();
-        if (e.key.toLowerCase() === 'z' && (e.ctrlKey || e.metaKey)) setDrawing(drawing.slice(0, -1));
-      }}
-    >
-      <div className="draw-head">
+    <>
+      <div className="draw-head" ref={top}>
         <h2>{t.draw.title}</h2>
         <button className="plain" onClick={onClose}>
           {t.draw.close}
@@ -154,7 +181,7 @@ export function DrawDialog({ alphabet, entries, pen, t, onChange, onClose }: Pro
           {t.draw.everything}
         </button>
       )}
-    </dialog>
+    </>
   );
 }
 

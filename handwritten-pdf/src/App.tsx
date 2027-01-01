@@ -6,14 +6,19 @@ import { fromFile, loadAlphabet, loadLang, loadLayout, loadStyle, saveLang, save
 import type { Style } from './hand/write';
 import { texts, type Lang, type Texts } from './i18n';
 import { inventory, type Entry } from './scene/inventory';
-import { ASSETS, download, mayForget } from './ui/browser';
+import { ASSETS, download, mayForget, useMedia } from './ui/browser';
 import { DrawDialog } from './ui/DrawDialog';
+import { Icon } from './ui/Icon';
 import { coverage } from './ui/letters';
+import { Start } from './ui/Start';
 import type { WorkProps } from './ui/Work';
 
 // Bu iki bölüm ilk ekranda gerekmez; sayfa göründükten sonra arkada iner.
 const loadWork = () => import('./ui/Work');
 const loadPaper = () => import('./ui/PaperDialog');
+
+/** Çizim kutusunun da yan panele sığdığı ekran. Ayarlar daha dar ekranda da yan yana durur (`style.css`). */
+const SIDE_BY_SIDE = '(min-width: 56rem) and (min-height: 32rem)';
 
 type State =
   | { kind: 'empty' }
@@ -29,6 +34,8 @@ export function App() {
   const [style, setStyle] = useState<Style>(loadStyle);
   const [layout, setLayout] = useState<Layout>(loadLayout);
   const [drawing, setDrawing] = useState(false);
+  const [dragging, setDragging] = useState(false);
+  const wide = useMedia(SIDE_BY_SIDE);
   const latest = useRef(0);
   const t = texts[lang];
 
@@ -51,6 +58,7 @@ export function App() {
     const turn = ++latest.current;
     const cancelled = () => turn !== latest.current;
     doc?.close();
+    setDrawing(false);
     setState({ kind: 'loading', name: file.name, done: 0, total: 0 });
     let problem: 'file' | 'part' = 'part';
     try {
@@ -69,7 +77,15 @@ export function App() {
     }
   }
 
+  function goHome() {
+    latest.current++;
+    doc?.close();
+    setDrawing(false);
+    setState({ kind: 'empty' });
+  }
+
   async function loadExample() {
+    setState({ kind: 'loading', name: t.exampleName, done: 0, total: 0 });
     try {
       const response = await fetch(new URL('ornek.pdf', document.baseURI));
       if (!response.ok) throw new Error(`Örnek inmedi: ${response.status}`);
@@ -88,69 +104,86 @@ export function App() {
     return saveLetter(sym, samples);
   }
 
+  const choose = (label: string, className: string) => (
+    <label className={className}>
+      <Icon name="open" />
+      <span>{label}</span>
+      <input
+        type="file"
+        accept="application/pdf,.pdf"
+        aria-label={label}
+        onChange={(e) => {
+          void load(e.target.files?.[0]);
+          e.target.value = '';
+        }}
+      />
+    </label>
+  );
+  const other = lang === 'tr' ? 'en' : 'tr';
+  const language = (
+    <button
+      className="lang plain"
+      lang={other}
+      aria-label={t.other}
+      onClick={() => {
+        setLang(other);
+        saveLang(other);
+      }}
+    >
+      <span>{t.other}</span>
+      <abbr aria-hidden="true">{other.toUpperCase()}</abbr>
+    </button>
+  );
+  const letters = <Letters alphabet={alphabet} entries={entries} pen={style.pen / 10} t={t} onDraw={() => setDrawing(true)} onChange={change} />;
+  const beside = wide && state.kind === 'ready';
+  const draw = drawing && (
+    <DrawDialog beside={beside} alphabet={alphabet} entries={entries} pen={style.pen / 10} t={t} onChange={change} onClose={() => setDrawing(false)} />
+  );
+
   return (
     <div
-      className="app"
-      onDragOver={(e) => e.preventDefault()}
+      onDragOver={(e) => {
+        e.preventDefault();
+        setDragging(e.dataTransfer.types.includes('Files'));
+      }}
+      onDragLeave={(e) => e.relatedTarget === null && setDragging(false)}
       onDrop={(e) => {
         e.preventDefault();
+        setDragging(false);
         void load(e.dataTransfer.files[0]);
       }}
     >
-      <button className="lang plain" lang={lang === 'tr' ? 'en' : 'tr'} onClick={() => {
-          const next = lang === 'tr' ? 'en' : 'tr';
-          setLang(next);
-          saveLang(next);
-        }}>
-        {t.other}
-      </button>
-      <header>
-        <h1>{t.title}</h1>
-        <p>{t.intro}</p>
-      </header>
-
-      <div className="picker">
-        <label className={doc ? 'button second' : 'button'}>
-          {state.kind === 'empty' ? t.choose : t.change}
-          <input
-            type="file"
-            accept="application/pdf,.pdf"
-            onChange={(e) => {
-              void load(e.target.files?.[0]);
-              e.target.value = '';
-            }}
-          />
-        </label>
-        {state.kind === 'empty' && (
-          <button className="button second" onClick={() => void loadExample()}>
-            {t.example}
-          </button>
-        )}
-      </div>
-
-      <div role="status">
-        {state.kind === 'loading' && (
-          <>
-            <strong>{state.name}</strong>
-            <p>{state.total > 0 ? t.progress(state.done, state.total) : t.loading}</p>
-          </>
-        )}
-        {state.kind === 'failed' && (
-          <>
-            <strong>{state.name}</strong>
-            <p className="warn">{state.problem === 'part' ? t.partFailed : t.failed}</p>
-          </>
-        )}
-      </div>
-
-      {state.kind === 'empty' && (
-        <div className="sample" role="img" aria-label={t.sample}>
-          <img src="./basili.svg" alt="" width={184} height={39} />
-          <img src="./el-yazisi.svg" alt="" width={184} height={39} />
+      {state.kind === 'loading' && (
+        <div className="loading" role="status">
+          <strong>{state.name}</strong>
+          <progress value={state.total > 0 ? state.done / state.total : 0} max={1} aria-hidden="true" />
+          <p>{state.total > 0 ? t.progress(state.done, state.total) : t.loading}</p>
         </div>
       )}
-
-      <Letters alphabet={alphabet} entries={entries} pen={style.pen / 10} t={t} onDraw={() => setDrawing(true)} onChange={change} />
+      {(state.kind === 'empty' || state.kind === 'failed') && (
+        <Start
+          alphabet={alphabet}
+          lang={language}
+          letters={letters}
+          picker={
+            <div className="picker">
+              {choose(t.choose, 'button')}
+              <button className="button second" onClick={() => void loadExample()}>
+                {t.example}
+              </button>
+            </div>
+          }
+          problem={
+            state.kind === 'failed' && (
+              <div className="problem" role="alert">
+                <strong>{state.name}</strong>
+                <p>{state.problem === 'part' ? t.partFailed : t.failed}</p>
+              </div>
+            )
+          }
+          t={t}
+        />
+      )}
       {state.kind === 'ready' && (
         <state.Work
           key={state.id}
@@ -163,16 +196,20 @@ export function App() {
           onStyle={setStyle}
           layout={layout}
           onLayout={setLayout}
+          actions={
+            <>
+              {language}
+              <div className="picker">{choose(t.change, 'button second')}</div>
+            </>
+          }
+          letters={letters}
+          drawing={beside && draw ? draw : null}
+          onHome={goHome}
           t={t}
         />
       )}
-      <footer>
-        <a href="https://github.com/OmerFaruk3/handwritten-pdf">{t.source}</a>
-        <a href="./licenses.txt">{t.licenses}</a>
-      </footer>
-      {drawing && (
-        <DrawDialog alphabet={alphabet} entries={entries} pen={style.pen / 10} t={t} onChange={change} onClose={() => setDrawing(false)} />
-      )}
+      {!beside && draw}
+      {dragging && <div className="drop">{t.drop}</div>}
     </div>
   );
 }
@@ -222,8 +259,7 @@ function Letters({ alphabet, entries, pen, t, onDraw, onChange }: LettersProps) 
   }
 
   return (
-    <section className="card">
-      <h2>{t.letters.title}</h2>
+    <>
       {entries.length > 0 && share > 0 ? (
         <>
           <progress value={share} max={1} aria-label={t.letters.share(percent)} />
@@ -235,18 +271,21 @@ function Letters({ alphabet, entries, pen, t, onDraw, onChange }: LettersProps) 
         <p>{count > 0 ? t.letters.count(count) : t.letters.none}</p>
       )}
       <div className="row">
-        <button className={entries.length > 0 ? 'button second' : 'button'} onClick={onDraw}>
+        <button className="button" onClick={onDraw}>
+          <Icon name="letters" />
           {count > 0 ? t.letters.more : t.letters.start}
         </button>
         <button className="button second" onClick={() => void openPaper()}>
           {t.paper.open}
         </button>
+      </div>
+      <div className="row small">
         {count > 0 && (
-          <button className="plain" onClick={() => download(toFile(alphabet), 'application/json', t.letters.fileName)}>
+          <button className="plain flush" onClick={() => download(toFile(alphabet), 'application/json', t.letters.fileName)}>
             {t.letters.backup}
           </button>
         )}
-        <label className="plain">
+        <label className="plain flush">
           {t.letters.restore}
           <input
             type="file"
@@ -275,6 +314,6 @@ function Letters({ alphabet, entries, pen, t, onDraw, onChange }: LettersProps) 
           onClose={() => setPaper(null)}
         />
       )}
-    </section>
+    </>
   );
 }

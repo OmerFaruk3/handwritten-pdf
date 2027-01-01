@@ -15,7 +15,8 @@ Kullanıcı Türkçe konuşuyor. Ona Türkçe ve teknik olmayan bir dille yaz.
 - A4 bitti: defter düzeni (çizgili, kareli, düz kâğıt), yazı boyu, bölümleri çıkarma ve sırasını değiştirme, defter PDF'i.
 - A5 bitti: taranmış PDF okuma (sayfadaki yazı, formül, tablo, şekil), şüpheli yerleri işaretleme, kelime ve formül düzeltme ekranı. Formüllü sayfalar yalnızca üretilmiş taramalarla denendi. Kullanıcı gerçek bir tarama gönderirse önce onunla dene.
 - A6 bitti: ilk açılış hızı, Firefox'ta metin kopyalama, Firefox ve WebKit denemesi, açılış örneği, altbilgi, yayın görevi. Altbilgideki kaynak kod bağlantısını kaldırma: Texo'nun AGPL lisansı ister.
-- Planlanan aşamalar bitti. Yeni sohbette önce https://omerfaruk3.github.io/handwritten-pdf/ yayında mı bak (ağ izni `omerfaruk3.github.io` ister). Değilse kullanıcı `PLAN.md` bölüm 7'deki iki adımı yapmamıştır.
+- A7 bitti: yeni arayüz. Ayarlar ile sayfa yan yana, telefonda alt sekmeler, yeni açılış ekranı (`PLAN.md` bölüm 8).
+- Site yayında: https://omerfaruk3.github.io/handwritten-pdf/ (bakmak için ağ izni `omerfaruk3.github.io` ister). Planlanan aşamalar bitti; sonrası kullanıcının gördüğü sorunlar ve istekleri.
 
 Her aşamanın sonunda bu bölümü ve `PLAN.md` içindeki durumu güncelle.
 
@@ -29,17 +30,18 @@ Her aşamanın sonunda bu bölümü ve `PLAN.md` içindeki durumu güncelle.
 - `src/notebook/` defter düzeni. `regions.ts` sayfayı şekil, tablo ve sütunlara ayırır, `rows.ts` satır ve kelimeleri, `blocks.ts` paragraf, başlık, madde, denklem bloklarını bulur, `words.ts` satır sonunda bölünen kelimeleri birleştirir, `story.ts` bütün sayfaları tek akışa dizer, `layout.ts` akışı deftere yerleştirir, `paper.ts` kâğıdın ölçüleri ve çizgileri. Çıktısı yine bir sahnedir: `writeScene` onu da olduğu gibi yazar.
 - `src/pdf/strip.ts` eski yazıyı ve elle çizilecek çizgileri PDF'ten siler, `src/pdf/export.ts` el yazısını Type3 font olarak ekler (`writePdf` aynı düzen, `writeNotebook` defter).
 - `src/scan/` taranmış sayfa. `read.ts` ana giriş (`readPage`): `clean.ts` yönü, eğikliği ve zemini düzeltir, `lines.ts` mürekkebi satır, formül, çizgi ve şekle ayırır, `infer.ts` modellere sorar (`Reader` arayüzü), sonuç `Piece` listesidir (kelime ya da formül; kullanıcı bunları düzeltir). `tex.ts` LaTeX'i MathJax ile dizip sembol ve kutulara çevirir, `scene.ts` parçaları sahneye yerleştirir ve şüpheye karar verir, `background.ts` taranmış sayfanın yerine geçen beyaz sayfayı yapar. `scanner.ts` + `worker.ts` tarayıcıdaki işçi takımı, `store.ts` modelleri ve okunan sayfaları saklar, `models.ts` adres ve özetler, `LICENSE-models.txt` lisanslar.
-- Kod üç parça hâlinde iner: `src/App.tsx` (kabuk: dil, dosya seçme, harfler), `src/ui/Work.tsx` (açık PDF: düzen, ayarlar, indirme) ve `src/scan/scene.ts` + `FixDialog.tsx` (taranmış sayfa). `App.tsx` ve ondan doğrudan yüklenenler pdf.js, pdf-lib veya MathJax'i içeri almamalı; derleme çıktısında `index-*.js` 500 KB'ı geçerse biri almıştır.
+- Kod üç parça hâlinde iner: `src/App.tsx` (kabuk: dil, dosya seçme, harfler), `src/ui/Work.tsx` (açık PDF'in çalışma masası: ayarlar, sayfalar, indirme) ve `src/scan/scene.ts` + `FixDialog.tsx` (taranmış sayfa). `App.tsx` ve ondan doğrudan yüklenenler pdf.js, pdf-lib veya MathJax'i içeri almamalı; derleme çıktısında `index-*.js` 500 KB'ı geçerse biri almıştır.
 - `src/ui/useScan.ts` okumayı yürütür, `ScanCard.tsx` indirme, ilerleme ve özet kartı, `FixDialog.tsx` düzeltme penceresi.
+- Arayüzün parçaları: `Start.tsx` açılış ekranı, `Handwriting.tsx` arayüzdeki el yazısı metin ve alfabe görünümü, `Group.tsx` bir ayar bölümü (bilgisayarda yan panelde, telefonda sekmede), `Pages.tsx` içindeki `Preview` kendi içinde kayan sayfa alanı, `DrawDialog.tsx` harf çizme (geniş ekranda yan panelde, dar ekranda pencere), `Icon.tsx` simgeler. Yan yana düzenin ekran koşulu `style.css`, çizim panelininki `App.tsx` içindedir.
 - `src/document.ts` PDF'i açmaktan yazmaya kadar olan akış; hem site hem `scripts/cevir.ts` kullanır.
-- `src/ui/`, `src/i18n.ts` arayüz ve metinler (Türkçe, İngilizce). `public/ornek.pdf` sitedeki örnek sayfa; `public/` içindeki svg ve png'ler üretilmiştir: `scripts/gorseller.ts`.
+- `src/ui/`, `src/i18n.ts` arayüz ve metinler (Türkçe, İngilizce). `public/ornek.pdf` sitedeki örnek sayfa; `public/` içindeki svg, png ve webp'ler üretilmiştir: `scripts/gorseller.ts` (el yazısının görünüşü değişirse yeniden çalıştır).
 
 ## Çalıştırma
 
 - Kod, deponun içindeki `handwritten-pdf/` klasöründedir (kullanıcı klasörü olduğu gibi yükledi). Komutları orada çalıştır.
 - `npm ci`: kurulum. Node 22.13 veya üstü gerekir.
 - `npm test`: testler. `npm run build`: tip kontrolü ve derleme.
-- `npm run goruntu`: siteyi derleyip Chromium'da kullanır (PDF açar, harf çizer, şablonu indirip doldurulmuş fotoğrafını yükler, PDF indirir), `.goruntu/` içine bilgisayar ve telefon ekran görüntülerini ve inen PDF'i koyar. Görünen bir şey değiştiyse çalıştır ve görüntülere gerçekten bak: taşma, üst üste binme, okunmayan yazı, yanlış işaretlenen sembol.
+- `npm run goruntu`: siteyi derleyip Chromium'da kullanır (PDF açar, harf çizer, şablonu indirip doldurulmuş fotoğrafını yükler, PDF indirir), `.goruntu/` içine bilgisayar ve telefon ekran görüntülerini ve inen PDF'i koyar. Ayar değişince sayfanın, ayar da ekrandayken ve hiç kaymadan değiştiğini de denetler. Görünen bir şey değiştiyse çalıştır ve görüntülere gerçekten bak: taşma, üst üste binme, okunmayan yazı, yanlış işaretlenen sembol.
 - `npm run goruntu:tarama`: aynı şeyi taranmış PDF ile yapar (okutma, durdurma, düzeltme, indirme, yeniden açma). Modelleri `.modeller/` klasöründen alır; klasör yoksa `node scripts/cevir.ts tests/fixtures/taranmis.pdf çıktı.pdf` onları Hugging Face'ten indirir (305 MB; ağ izni `huggingface.co` ve `us.aws.cdn.hf.co` ister). `ADRES=file:///…/deneme.html` ile tek dosyalık sürüm denenir.
 - `node scripts/tarayicilar.ts firefox|webkit [genişlik] [--tarama]`: siteyi gerçek Firefox'ta ve Safari'nin motorunda kullanır (önce `npm run build`). WebKit: `apt-get install webkit2gtk-driver xvfb`, sonra `WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1 xvfb-run -a node …`. Firefox: conda-forge'dan `firefox` ve `geckodriver` (micromamba ile), `PATH`'e eklenir.
 - `node scripts/tarama-testi.ts`: tarama testlerinin verisini yeniler (`taranmis.pdf` ve modellerin kaydedilmiş yanıtları). Testler modelleri indirmez. Okuma kodu modellere başka şeritler sormaya başlarsa test bunu söyler, o zaman çalıştır.
@@ -52,7 +54,7 @@ Claude bu depoya yazamıyor: kullanıcının Claude kuruluşunda GitHub bağlant
 
 1. İçinde tek bir `handwritten-pdf/` klasörü olan temiz bir zip hazırla (`node_modules`, `dist`, `public/pdfjs`, `.goruntu` olmadan).
 2. GitHub'daki son sürümün üzerine açıp `npm ci && npm test && npm run build` ile dene. Kullanıcının yüklemesi tam olarak bunu yapar.
-3. Zip'i `handwritten-pdf-A7.zip` gibi adla kullanıcıya gönder. Kullanıcı zip'i **açmadan** https://github.com/OmerFaruk3/handwritten-pdf/upload/main sayfasına bırakır. Depodaki `.github/workflows/zip-ac.yml` görevi zip'i açar, kökteki eski dosyaları siler, `handwritten-pdf/` klasörünü yeniler. Görevin kopyası: `docs/zip-ac.yml`.
+3. Zip'i `handwritten-pdf-A8.zip` gibi adla kullanıcıya gönder. Kullanıcı zip'i **açmadan** https://github.com/OmerFaruk3/handwritten-pdf/upload/main sayfasına bırakır. Depodaki `.github/workflows/zip-ac.yml` görevi zip'i açar, kökteki eski dosyaları siler, `handwritten-pdf/` klasörünü yeniler. Görevin kopyası: `docs/zip-ac.yml`.
 4. Yüklemeden sonra `yayin.yml` görevi siteyi kendiliğinden yeniler (kopyası: `docs/yayin.yml`). Zip'i açan görevin değişikliği başka görev başlatmaz, bu yüzden yayın görevi onun bitişini dinler.
 5. Yayından önce denetmek gerekirse: `node scripts/tek-dosya.ts el-yazisi-deneme.html`. Çift tıklayınca açılan tek dosyadır.
 
@@ -94,6 +96,7 @@ A2 ve A3 yüklemelerinde klasör sürüklenince dosyalar deponun köküne düz o
 - Formül bulan model, içinde formül olan tabloyu bütünüyle formül sanabilir; `chooseFormulas` tabloyu korur.
 - Taranmış sayfada aynı formülün sembolleri `unit` numarası taşır; defter düzeni formülü buna göre bir arada tutar.
 - Unicode `ϕ` ile `φ`, `ϵ` ile `ε` harfini aynı sayar (NFKD). Biz saymıyoruz; `alphabet.ts` içindeki `plainForm` buna dikkat eder.
+- Sayfalar `.preview` içinde kayar, pencere kaymaz. Görünürlüğe bakan kod (`IntersectionObserver`) kökünü `.preview` almalı; tuvaller `ShownWidth` değişince yeniden çizilir, yoksa yakınlaştırınca bulanık kalır.
 
 ## Değişmez kural
 

@@ -63,7 +63,8 @@ async function use(browser, url, local, [name, viewport, locale, touch]) {
   check((await page.locator('.pieces button').count()) > 20, `${name}: ${seconds} saniyede okundu, ${await spots()} şüpheli yer`);
   await page.waitForTimeout(1000);
   await shot('okundu', true);
-  check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${name}: yatay taşma yok`);
+  const fits = () => [...document.querySelectorAll('.bar *, .viewbar *, .dock *, .side *')].every((e) => e.closest('.unseen') || e.getBoundingClientRect().right <= innerWidth + 0.5);
+  check(await page.evaluate(fits), `${name}: yatay taşma yok`);
 
   // Bir formülü bozup düzeltir.
   const dialog = page.locator('.fix');

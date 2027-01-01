@@ -1,9 +1,9 @@
 import '../pdf/worker';
-import { lazy, Suspense, useDeferredValue, useMemo, useState } from 'react';
+import { lazy, Suspense, useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { backgroundOf, notebookOf, paceFor, withPage, writePage, writeSheet, type Doc } from '../document';
 import type { Alphabet } from '../hand/alphabet';
 import type { Layout } from '../hand/store';
-import { createHand, type Hand, type Style } from '../hand/write';
+import { createHand, type Style } from '../hand/write';
 import type { Texts } from '../i18n';
 import { SIZES } from '../notebook/paper';
 import { storyOf } from '../notebook/story';
@@ -13,7 +13,10 @@ import type { Entry } from '../scene/inventory';
 import { svgPath } from '../scene/svg';
 import { ASSETS, download } from './browser';
 import type { Spot } from './FixDialog';
-import { Notebook, Pages, type View } from './Pages';
+import { Group, type Tab } from './Group';
+import { Handwriting } from './Handwriting';
+import { Icon, type IconName } from './Icon';
+import { Notebook, Pages, Preview, type View } from './Pages';
 import { partId, Parts, partsOf } from './Parts';
 import { doubtfulSpots, ScanCard } from './ScanCard';
 import { loadFixDialog, useScan } from './useScan';
@@ -35,42 +38,144 @@ export interface WorkProps {
   onStyle: (style: Style) => void;
   layout: Layout;
   onLayout: (layout: Layout) => void;
+  /** Başka PDF açma ve dil düğmeleri. */
+  actions: ReactNode;
+  /** Kullanıcının alfabesiyle ilgili ayarlar. */
+  letters: ReactNode;
+  /** Ayarların yerine geçen çizim paneli; kapalıysa null. */
+  drawing: ReactNode;
+  onHome: () => void;
   t: Texts;
 }
 
-/** Açık PDF: taranmışsa okunması, el yazısına çevrilmiş hâli, ayarlar ve indirme. Kendi kodu PDF açılırken iner. */
-export function Work({ doc, file, onDoc, entries, alphabet, style, onStyle, layout, onLayout, t }: WorkProps) {
+/**
+ * Açık PDF'in çalışma masası: geniş ekranda solda ayarlar, sağda sayfalar yan yana durur. Telefonda sayfa üstte kalır,
+ * ayarlar alttaki sekmelerden açılır. Her değişiklik sayfada hemen görünür. Kendi kodu PDF açılırken iner.
+ */
+export function Work({ doc, file, onDoc, entries, alphabet, style, onStyle, layout, onLayout, actions, letters, drawing, onHome, t }: WorkProps) {
   const scan = useScan(doc, file, ASSETS, (page) => onDoc((old) => withPage(old, page)));
   /** Düzeltilen yer; sırayla bakılıyorsa bu turda bakılmış olanlar `seen` içindedir. */
   const [fixing, setFixing] = useState<{ spot: Spot; seen: ReadonlySet<string> | null } | null>(null);
+  const [view, setView] = useState<View>('hand');
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const scanned = doc.pages.some((p) => p.scan);
+  /** Telefonda açık olan sekme. Taranmış PDF önce okunmalı, o yüzden onun sekmesiyle başlar. */
+  const [tab, setTab] = useState<Tab | null>(scanned ? 'scan' : null);
+  // Yeni açılan bölüm, öncekinin kaydırıldığı yerden değil başından görünür.
+  const side = useRef<HTMLElement>(null);
+  const drawingOpen = drawing !== null;
+  useEffect(() => void (side.current!.scrollTop = 0), [tab, drawingOpen]);
   // Kaydırıcı sürüklenirken sayfa ona yetişmeye çalışmaz, boş anda yeniden yazılır.
   const shown = useDeferredValue(style);
   const hand = useMemo(() => createHand(alphabet, shown), [alphabet, shown]);
-  const queue = fixing?.seen ? [fixing.spot, ...doubtfulSpots(doc).filter((s) => spotKey(s) !== spotKey(fixing.spot) && !fixing.seen!.has(spotKey(s)))] : null;
+  const arranged = useDeferredValue(layout);
+  const { sheets, list } = useNotebook(doc, alphabet, arranged);
+  // Hiç okunmamış taramada deftere yazılacak bir şey yoktur; sayfaların kendisi görünür.
+  const empty = entries.length === 0;
+  const notebook = arranged.notebook && !empty;
+  const spots = doubtfulSpots(doc);
+  const queue = fixing?.seen ? [fixing.spot, ...spots.filter((s) => spotKey(s) !== spotKey(fixing.spot) && !fixing.seen!.has(spotKey(s)))] : null;
   /** Sıradaki şüpheli yere geçer; kalmadıysa pencere kapanır. */
   function goOn() {
     const next = queue?.[1];
     setFixing(fixing?.seen && next ? { spot: next, seen: new Set([...fixing.seen, spotKey(fixing.spot)]) } : null);
   }
 
+  async function save() {
+    setBusy(true);
+    setFailed(false);
+    // Düğmenin "hazırlanıyor" hâli çizilsin diye tarayıcıya sıra verilir.
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    try {
+      const background = await backgroundOf(doc);
+      const data = notebook
+        ? await writeNotebook(
+            background,
+            doc.pages.map((page) => page.transform),
+            sheets.map((sheet) => ({ placed: writeSheet(sheet, hand), clips: sheet.clips })),
+            arranged.paper,
+          )
+        : await writePdf(
+            background,
+            doc.pages.map((page) => ({ transform: page.transform, placed: writePage(page, hand) })),
+          );
+      download(data as Uint8Array<ArrayBuffer>, 'application/pdf', `${doc.name.replace(/\.pdf$/i, '')}${notebook ? t.notebook.suffix : t.result.suffix}.pdf`);
+    } catch (error) {
+      console.error(error);
+      setFailed(true);
+    }
+    setBusy(false);
+  }
+
+  const tabs: [Tab, IconName, string][] = [
+    ...(scanned ? [['scan', 'scan', t.scan.tab] as [Tab, IconName, string]] : []),
+    ['letters', 'letters', t.letters.tab],
+    ['layout', 'layout', t.notebook.tab],
+    ['pen', 'pen', t.result.title],
+  ];
+
   return (
-    <>
-      <ScanCard doc={doc} state={scan.state} onStart={() => void scan.start()} onStop={scan.stop} onReview={(spot) => setFixing({ spot, seen: new Set() })} t={t} />
-      {entries.length === 0 && !doc.pages.some((p) => p.scan) && <p className="warn">{t.noText}</p>}
-      {entries.length > 0 && (
-        <Result
-          doc={doc}
-          entries={entries}
-          alphabet={alphabet}
-          hand={hand}
-          style={style}
-          onStyle={onStyle}
-          layout={layout}
-          onLayout={onLayout}
-          onFix={(spot) => setFixing({ spot, seen: null })}
-          t={t}
-        />
-      )}
+    <div className="work" data-tab={tab ?? undefined}>
+      <header className="bar">
+        <button className="home" aria-label={t.home} onClick={onHome}>
+          <Icon name="back" />
+          <Handwriting text={t.brand} alphabet={alphabet} />
+        </button>
+        <div className="doc">
+          <h1 className="file">{doc.name}</h1>
+          <p>{t.result.summary(doc.pages.length, entries.length)}</p>
+        </div>
+        {actions}
+        <button className="button save-pdf" aria-label={busy ? t.result.saving : t.result.save} onClick={() => void save()} disabled={busy || empty}>
+          <Icon name="save" />
+          <span>{busy ? t.result.saving : t.result.save}</span>
+        </button>
+      </header>
+
+      <aside ref={side} id="settings" className="side" aria-label={t.result.settings}>
+        {drawing ?? (
+          <>
+            <ScanCard doc={doc} state={scan.state} onStart={() => void scan.start()} onStop={scan.stop} onReview={(spot) => setFixing({ spot, seen: new Set() })} t={t} />
+            <Group tab="letters" title={t.letters.title}>
+              {letters}
+            </Group>
+            <LayoutSettings layout={layout} onLayout={onLayout} t={t}>
+              {notebook && layout.notebook && (
+                <>
+                  <p className="count">{t.notebook.pages(sheets.length)}</p>
+                  <PartsFold list={list} t={t} />
+                </>
+              )}
+            </LayoutSettings>
+            <PenSettings style={style} onStyle={onStyle} t={t} />
+          </>
+        )}
+      </aside>
+
+      <Preview view={view} onView={setView} count={notebook && view === 'hand' ? sheets.length : doc.pages.length} t={t}>
+        <div className="notes" role="status">
+          {failed && <p className="warn">{t.result.saveFailed}</p>}
+          {empty && !scanned && <p className="warn">{t.noText}</p>}
+          <Unknown entries={entries} t={t} />
+        </div>
+        {notebook && view === 'hand' ? (
+          <Notebook doc={doc} sheets={sheets} paper={arranged.paper} hand={hand} t={t} />
+        ) : (
+          <Pages doc={doc} hand={hand} view={view} onFix={(spot) => setFixing({ spot, seen: null })} t={t} />
+        )}
+      </Preview>
+
+      <nav className="dock" aria-label={t.result.settings}>
+        {tabs.map(([id, icon, label]) => (
+          <button key={id} data-tab={id} aria-controls="settings" aria-expanded={tab === id} onClick={() => setTab(tab === id ? null : id)}>
+            <Icon name={icon} />
+            {label}
+            {id === 'scan' && spots.length > 0 && <b>{spots.length}</b>}
+          </button>
+        ))}
+      </nav>
+
       {fixing && (
         <Suspense>
           <FixDialog
@@ -90,13 +195,8 @@ export function Work({ doc, file, onDoc, entries, alphabet, style, onStyle, layo
           />
         </Suspense>
       )}
-    </>
+    </div>
   );
-}
-
-interface ResultProps extends Omit<WorkProps, 'file' | 'onDoc'> {
-  hand: Hand;
-  onFix: (spot: Spot) => void;
 }
 
 /** Defter düzeni: bölümlerin sırası, çıkarılanlar ve bunlardan dizilen sayfalar. */
@@ -144,133 +244,118 @@ function useNotebook(doc: Doc, alphabet: Alphabet, { notebook, paper }: Layout) 
   };
 }
 
-/** Çevrilmiş PDF: ayarlar, indirme ve sayfalar. */
-function Result({ doc, entries, alphabet, hand, style, onStyle, layout, onLayout, onFix, t }: ResultProps) {
-  const [view, setView] = useState<View>('hand');
-  const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
+function PartsFold({ list, t }: { list: ReturnType<typeof useNotebook>['list']; t: Texts }) {
   const [editing, setEditing] = useState(false);
-  const arranged = useDeferredValue(layout);
-  const { sheets, list } = useNotebook(doc, alphabet, arranged);
-  const { paper } = layout;
-
-  async function save() {
-    setBusy(true);
-    setFailed(false);
-    // Düğmenin "hazırlanıyor" hâli çizilsin diye tarayıcıya sıra verilir.
-    await new Promise((resolve) => setTimeout(resolve, 30));
-    try {
-      const background = await backgroundOf(doc);
-      const data = arranged.notebook
-        ? await writeNotebook(
-            background,
-            doc.pages.map((page) => page.transform),
-            sheets.map((sheet) => ({ placed: writeSheet(sheet, hand), clips: sheet.clips })),
-            arranged.paper,
-          )
-        : await writePdf(
-            background,
-            doc.pages.map((page) => ({ transform: page.transform, placed: writePage(page, hand) })),
-          );
-      download(data as Uint8Array<ArrayBuffer>, 'application/pdf', `${doc.name.replace(/\.pdf$/i, '')}${arranged.notebook ? t.notebook.suffix : t.result.suffix}.pdf`);
-    } catch (error) {
-      console.error(error);
-      setFailed(true);
-    }
-    setBusy(false);
-  }
-
   return (
     <>
-      <section className="card">
-        <h2 className="file">{doc.name}</h2>
-        <p>{t.result.summary(doc.pages.length, entries.length)}</p>
-        <div className="settings">
-          <fieldset>
-            <legend>{t.notebook.layout}</legend>
-            {([false, true] as const).map((notebook) => (
-              <label key={String(notebook)} className="choice">
-                <input type="radio" name="layout" checked={layout.notebook === notebook} onChange={() => onLayout({ ...layout, notebook })} />
-                {t.notebook.layouts[notebook ? 'notebook' : 'same']}
-              </label>
-            ))}
-          </fieldset>
-          {layout.notebook && (
-            <>
-              <fieldset>
-                <legend>{t.notebook.paper}</legend>
-                {PAPERS.map((kind) => (
-                  <label key={kind} className="choice">
-                    <input type="radio" name="paper" checked={paper.kind === kind} onChange={() => onLayout({ ...layout, paper: { ...paper, kind } })} />
-                    {t.notebook.papers[kind]}
-                  </label>
-                ))}
-              </fieldset>
-              <label>
-                {t.notebook.size}
-                <input
-                  type="range"
-                  min={SIZES.least}
-                  max={SIZES.most}
-                  step={SIZES.step}
-                  value={paper.pitch}
-                  onChange={(e) => onLayout({ ...layout, paper: { ...paper, pitch: Number(e.target.value) } })}
-                />
-              </label>
-            </>
-          )}
-          <label>
-            {t.result.mess}
-            <input type="range" min={0} max={1} step={0.05} value={style.mess} onChange={(e) => onStyle({ ...style, mess: Number(e.target.value) })} />
-          </label>
-          <label>
-            {t.result.pen}
-            <input type="range" min={0.4} max={1.2} step={0.05} value={style.pen} onChange={(e) => onStyle({ ...style, pen: Number(e.target.value) })} />
-          </label>
-          <fieldset>
-            <legend>{t.result.ink}</legend>
-            {INKS.map((ink, i) => (
-              <label key={ink} className="choice">
-                <input type="radio" name="ink" checked={style.ink === ink} onChange={() => onStyle({ ...style, ink })} />
-                <span style={{ background: ink ?? 'conic-gradient(#c81e1e, #1f8a3b, #1f56c4, #c81e1e)' }} />
-                {t.result.inks[i]}
-              </label>
-            ))}
-          </fieldset>
-        </div>
-        <div className="row">
-          <button className="button" onClick={() => void save()} disabled={busy}>
-            {busy ? t.result.saving : t.result.save}
-          </button>
-          <button className="button second" onClick={() => onStyle({ ...style, seed: (style.seed % 1_000_000) + 1 })}>
-            {t.result.again}
-          </button>
-        </div>
-        {failed && <p className="warn">{t.result.saveFailed}</p>}
-        {arranged.notebook && layout.notebook && (
-          <>
-            <p className="count">{t.notebook.pages(sheets.length)}</p>
-            <button className="plain flush fold" aria-expanded={editing} onClick={() => setEditing(!editing)}>
-              {t.notebook.parts}
-            </button>
-            {editing && <Parts {...list} t={t} />}
-          </>
-        )}
-        <Unknown entries={entries} t={t} />
-      </section>
-      <div className="tabs" role="group" aria-label={t.result.view}>
-        {(['hand', 'original'] as const).map((v) => (
-          <button key={v} aria-pressed={view === v} onClick={() => setView(v)}>
-            {t.result.views[v]}
-          </button>
-        ))}
-      </div>
-      {arranged.notebook && view === 'hand' ? (
-        <Notebook doc={doc} sheets={sheets} paper={arranged.paper} hand={hand} t={t} />
-      ) : (
-        <Pages doc={doc} hand={hand} view={view} onFix={onFix} t={t} />
-      )}
+      <button className="plain flush fold" aria-expanded={editing} onClick={() => setEditing(!editing)}>
+        {t.notebook.parts}
+      </button>
+      {editing && <Parts {...list} t={t} />}
     </>
+  );
+}
+
+interface SliderProps {
+  label: string;
+  ends: readonly string[];
+  min: number;
+  max: number;
+  step: number;
+  value: number;
+  onChange: (value: number) => void;
+}
+
+const Slider = ({ label, ends, onChange, ...range }: SliderProps) => (
+  <label className="slider">
+    <span>{label}</span>
+    <input type="range" {...range} onChange={(e) => onChange(Number(e.target.value))} />
+    <small aria-hidden="true">
+      <span>{ends[0]}</span>
+      <span>{ends[1]}</span>
+    </small>
+  </label>
+);
+
+/** Sayfa düzeninin küçük resmi: ya PDF'in kendisi ya çizgili defter. */
+const LayoutArt = ({ notebook }: { notebook: boolean }) => (
+  <svg viewBox="0 0 44 56" aria-hidden="true">
+    {notebook ? (
+      <>
+        <path className="rule" d="M0 12H44M0 20H44M0 28H44M0 36H44M0 44H44" />
+        <path className="margin" d="M9 0V56" />
+        <path className="ink" d="M13 11q3-5 5 0t5 0 5 0 5 0M13 19q2-4 4 0t4 0 4 0M13 35q3-5 5 0t5 0 5 0 5 0 4 0M13 43q2-4 4 0t4 0" />
+      </>
+    ) : (
+      <path className="ink" d="M12 9q2-4 4 0t4 0 4 0 4 0M7 18q2-3 4 0t4 0 4 0 4 0 4 0 4 0 4 0M7 24q2-3 4 0t4 0 4 0M16 33q2-4 4 0t4 0 4 0M7 42q2-3 4 0t4 0 4 0 4 0 4 0 4 0 4 0M7 48q2-3 4 0t4 0 4 0 4 0" />
+    )}
+  </svg>
+);
+
+/** Aynı sayfa düzeni ya da defter; defterse kâğıdı ve yazı boyu. */
+function LayoutSettings({ layout, onLayout, children, t }: Pick<WorkProps, 'layout' | 'onLayout' | 't'> & { children: ReactNode }) {
+  const { paper } = layout;
+  return (
+    <Group tab="layout" title={t.notebook.layout}>
+      <fieldset className="tiles two" aria-label={t.notebook.layout}>
+        {([false, true] as const).map((notebook) => (
+          <label key={String(notebook)}>
+            <input type="radio" name="layout" checked={layout.notebook === notebook} onChange={() => onLayout({ ...layout, notebook })} />
+            <LayoutArt notebook={notebook} />
+            {t.notebook.layouts[notebook ? 'notebook' : 'same']}
+          </label>
+        ))}
+      </fieldset>
+      {layout.notebook && (
+        <>
+          <fieldset className="tiles">
+            <legend>{t.notebook.paper}</legend>
+            {PAPERS.map((kind) => (
+              <label key={kind}>
+                <input type="radio" name="paper" checked={paper.kind === kind} onChange={() => onLayout({ ...layout, paper: { ...paper, kind } })} />
+                <i className="sheet" data-kind={kind} />
+                {t.notebook.papers[kind]}
+              </label>
+            ))}
+          </fieldset>
+          <Slider
+            label={t.notebook.size}
+            ends={t.notebook.sizeEnds}
+            min={SIZES.least}
+            max={SIZES.most}
+            step={SIZES.step}
+            value={paper.pitch}
+            onChange={(pitch) => onLayout({ ...layout, paper: { ...paper, pitch } })}
+          />
+        </>
+      )}
+      {children}
+    </Group>
+  );
+}
+
+/** Kalem ve mürekkep; "yeniden yaz" aynı ayarla başka bir dağılım verir. */
+function PenSettings({ style, onStyle, t }: Pick<WorkProps, 'style' | 'onStyle' | 't'>) {
+  return (
+    <Group tab="pen" title={t.result.title}>
+      <Slider label={t.result.mess} ends={t.result.messEnds} min={0} max={1} step={0.05} value={style.mess} onChange={(mess) => onStyle({ ...style, mess })} />
+      <Slider label={t.result.pen} ends={t.result.penEnds} min={0.4} max={1.2} step={0.05} value={style.pen} onChange={(pen) => onStyle({ ...style, pen })} />
+      <fieldset className="inks">
+        <legend>
+          {t.result.ink}: <span>{t.result.inks[INKS.indexOf(style.ink as (typeof INKS)[number])]}</span>
+        </legend>
+        {INKS.map((ink, i) => (
+          <label key={ink} title={t.result.inks[i]}>
+            <input type="radio" name="ink" aria-label={t.result.inks[i]} checked={style.ink === ink} onChange={() => onStyle({ ...style, ink })} />
+            <i style={{ background: ink ?? 'conic-gradient(#c81e1e, #e0a100, #1f8a3b, #1f56c4, #c81e1e)' }} />
+          </label>
+        ))}
+      </fieldset>
+      <button className="button second again" onClick={() => onStyle({ ...style, seed: (style.seed % 1_000_000) + 1 })}>
+        <Icon name="again" />
+        {t.result.again}
+      </button>
+    </Group>
   );
 }
 

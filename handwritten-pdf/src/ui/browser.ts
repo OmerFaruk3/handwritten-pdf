@@ -1,3 +1,5 @@
+import { useSyncExternalStore } from 'react';
+
 /** pdf.js'in yan dosyaları. */
 export const ASSETS = new URL('pdfjs/', document.baseURI).href;
 
@@ -16,4 +18,16 @@ export function mayForget(): boolean {
   if (/iPhone|iPad|iPod/.test(userAgent)) return true;
   // iPad kendini Mac olarak tanıtır; dokunmatik olmasından anlaşılır.
   return /Macintosh/.test(userAgent) && (maxTouchPoints > 1 || (/Version\/.*Safari/.test(userAgent) && !/Chrom/.test(userAgent)));
+}
+
+/** Ekran bu koşula uyuyor mu? Pencere değişince yeniden sorulur. */
+export function useMedia(query: string): boolean {
+  return useSyncExternalStore(
+    (changed) => {
+      const list = matchMedia(query);
+      list.addEventListener('change', changed);
+      return () => list.removeEventListener('change', changed);
+    },
+    () => matchMedia(query).matches,
+  );
 }

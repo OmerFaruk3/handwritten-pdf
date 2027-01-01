@@ -27,6 +27,16 @@ async function stroke(page, points) {
   await page.mouse.up();
 }
 
+/** Masanın dışına taşan ya da kenarından kesilen parçalar. */
+const sticksOut = () => {
+  const out = document.documentElement.scrollWidth > innerWidth ? ['sayfa'] : [];
+  for (const e of document.querySelectorAll('.bar *, .viewbar *, .dock *, .side *, dialog *')) {
+    const { left, right, width } = e.getBoundingClientRect();
+    if (width > 1 && !e.closest('svg, .unseen') && (left < -0.5 || right > innerWidth + 0.5)) out.push(e.className || e.tagName);
+  }
+  return out.join(', ');
+};
+
 /** İnen şablonu eğik bir yazıyla doldurup telefonla çekilmiş gibi fotoğraflar. */
 async function fillAndShoot(path, sheets) {
   const { fill, photograph, PHONE } = await import('../tests/photo.ts');
@@ -61,26 +71,84 @@ async function fillAndShoot(path, sheets) {
         page.on('requestfailed', (r) => errors.push(`${name}: ${r.url()}`));
         const shot = async (step, fullPage = false) => {
           await page.screenshot({ path: `${OUT}/${name}-${step}.png`, fullPage });
-          if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)) errors.push(`${name} ${step}: sayfa yana taşıyor`);
+          const out = await page.evaluate(sticksOut);
+          if (out) errors.push(`${name} ${step}: yana taşıyor (${out})`);
+        };
+        const wide = name === 'bilgisayar';
+        /** Ayarın bölümünü açar: bilgisayarda hep açıktır, telefonda alttaki sekmesine basılır. */
+        const show = async (tab) => {
+          const button = page.locator(`.dock [data-tab=${tab}]`);
+          if (!wide && (await button.getAttribute('aria-expanded')) === 'false') await button.click();
+        };
+        /** Görünen sayfanın görüntüsü ve kaydırma yeri. */
+        const seen = async () => {
+          await page.waitForTimeout(500);
+          return { shot: (await page.locator('.preview').screenshot()).toString('base64'), at: await page.evaluate(() => [scrollY, document.querySelector('.preview').scrollTop].join()) };
+        };
+        /** Ayar değişince sayfa, hiç kaydırmadan ve ayar da ekrandayken gözün önünde değişmeli. */
+        const changesPage = async (what, control, change) => {
+          const before = await seen();
+          await change();
+          const after = await seen();
+          const both = await control.evaluate((e) => {
+            const [a, b] = [e.getBoundingClientRect(), document.querySelector('.preview').getBoundingClientRect()];
+            const apart = a.right <= b.left + 1 || a.top >= b.bottom - 1;
+            return a.top >= 0 && a.bottom <= innerHeight && b.height > 200 && apart;
+          });
+          if (!both) errors.push(`${name}: ${what} ile sayfa aynı anda görünmüyor`);
+          if (after.shot === before.shot) errors.push(`${name}: ${what} sayfayı değiştirmedi`);
+          if (after.at !== before.at) errors.push(`${name}: ${what} sayfayı kaydırdı`);
         };
         await page.goto(url);
-        await shot('1-bos');
+        await page.waitForFunction(() => [...document.images].every((i) => i.complete && i.naturalWidth > 0));
+        await shot('1-bos', true);
+        await page.locator('.compare input').fill('80');
+        if ((await page.locator('.compare').getAttribute('style')) !== '--at: 80%;') errors.push(`${name}: örnek kaymıyor`);
         await page.setInputFiles('.picker input[type=file]', pdf);
         await page.waitForSelector('canvas[data-ink]', { timeout: 60000 });
         await page.waitForFunction(painted, 'canvas[data-ink]', { timeout: 30000 });
         await page.waitForTimeout(500);
         await shot('2-el-yazisi', true);
 
-        await page.locator('.card .button').first().click();
+        // Yakınlaştırınca sayfa büyür ve yeniden, keskin çizilir.
+        if (wide) {
+          const pixels = () => page.locator('.preview canvas[data-ink]').first().evaluate((c) => c.width);
+          const plain = await pixels();
+          await page.locator('.zoom button').last().click();
+          await page.waitForTimeout(600);
+          if (!((await pixels()) > plain * 1.2)) errors.push(`${name}: yakınlaştırınca yazı yeniden çizilmedi`);
+          await page.locator('.zoom button').nth(1).click();
+        }
+
+        const ink = page.locator('input[name=ink]').nth(1);
+        const mess = page.locator('.pen input[type=range]').first();
+        await show('pen');
+        await mess.scrollIntoViewIfNeeded();
+        await changesPage('dağınıklık', mess, () => mess.fill('1'));
+        await ink.scrollIntoViewIfNeeded();
+        await changesPage('mürekkep', ink, () => ink.check());
+        await shot('2-yazi-ayari');
+        await mess.fill('0.5');
+        await page.locator('input[name=ink]').first().check();
+
+        await show('letters');
+        await page.locator('.letters .button').first().click();
         await stroke(page, [[0.3, 0.45], [0.45, 0.35], [0.55, 0.5], [0.45, 0.7], [0.3, 0.6], [0.35, 0.4]]);
         await shot('3-cizim');
-        await page.locator('.tools .button').click();
+        const save = page.locator('.tools .button');
+        if (wide) await changesPage('çizilen harf', save, () => save.click());
+        else await save.click();
         await shot('4-siradaki');
+        await page.locator('.symbols button').last().click();
+        await page.waitForTimeout(200);
+        const inView = await page.locator('.pad').evaluate((e) => e.getBoundingClientRect().top >= 0 && e.getBoundingClientRect().bottom <= innerHeight);
+        if (!inView) errors.push(`${name}: sembol seçilince çizim kutusu ekranda değil`);
         await page.locator('.draw-head button').click();
         const stored = await page.evaluate(() => Object.keys(localStorage).filter((k) => k.includes('/harf/')).length);
         if (stored !== 1) errors.push(`${name}: çizim saklanmadı`);
 
-        await page.locator('.card .button').nth(1).click();
+        await show('letters');
+        await page.locator('.letters .button').nth(1).click();
         await shot('5-kagit');
         await page.locator('.choices input').nth(1).check();
         const [template] = await Promise.all([page.waitForEvent('download'), page.locator('dialog .button').first().click()]);
@@ -106,13 +174,20 @@ async function fillAndShoot(path, sheets) {
         await shot('8-asil');
         await page.locator('.tabs button').nth(0).click();
 
-        const [file] = await Promise.all([page.waitForEvent('download'), page.locator('.card:has(.settings) .button').first().click()]);
+        const [file] = await Promise.all([page.waitForEvent('download'), page.locator('.save-pdf').click()]);
         await file.saveAs(`${OUT}/${name}.pdf`);
-        console.log(name, '|', (await page.locator('.card > p').allInnerTexts()).join(' | '), '|', Math.round(statSync(`${OUT}/${name}.pdf`).size / 1024), 'KB');
+        console.log(name, '|', (await page.locator('.doc p, .letters p').allTextContents()).filter(Boolean).join(' | '), '|', Math.round(statSync(`${OUT}/${name}.pdf`).size / 1024), 'KB');
 
         // Defter düzeni: sayfalar yeniden dizilir, bölüm çıkarılıp taşınabilir, ayrı PDF iner.
+        await show('layout');
         await page.locator('input[name=layout]').nth(1).check();
         await page.waitForSelector('[data-clips]', { timeout: 30000 });
+        await page.waitForTimeout(600);
+        const size = page.locator('.layout input[type=range]');
+        await size.scrollIntoViewIfNeeded();
+        const pitch = await size.inputValue();
+        await changesPage('yazı boyu', size, () => size.fill('9'));
+        await size.fill(pitch);
         await page.waitForTimeout(600);
         const corner = await page.locator('[data-clips]').first().evaluate((c) => {
           // Şeklin zemini saydam olmalı: tuvalin çoğu boş kalır.
@@ -135,12 +210,12 @@ async function fillAndShoot(path, sheets) {
         await page.locator('input[name=paper]').nth(1).check();
         await page.waitForTimeout(600);
         if (Number(await sheet()) !== before) errors.push(`${name}: ilk hâline dönmedi`);
-        const [notebook] = await Promise.all([page.waitForEvent('download'), page.locator('.card:has(.settings) .button').first().click()]);
+        const [notebook] = await Promise.all([page.waitForEvent('download'), page.locator('.save-pdf').click()]);
         await notebook.saveAs(`${OUT}/${name}-defter.pdf`);
         console.log(name, '| defter', notebook.suggestedFilename(), Math.round(statSync(`${OUT}/${name}-defter.pdf`).size / 1024), 'KB');
 
         await page.reload();
-        const kept = await page.locator('.card > p').first().innerText();
+        const kept = await page.locator('.alphabet p').first().innerText();
         if (!/\d/.test(kept)) errors.push(`${name}: yenilemeden sonra alfabe kayboldu`);
       }),
     );

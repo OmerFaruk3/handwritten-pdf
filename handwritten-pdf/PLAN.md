@@ -1,6 +1,6 @@
 # PDF'i kendi el yazına çeviren site: plan
 
-Son güncelleme: 1 Ocak 2027. Durum: A0-A6 bitti. Planlanan ilk sürüm tamam; yayın için kullanıcının GitHub'daki iki adımı kaldı (bölüm 7).
+Son güncelleme: 1 Ocak 2027. Durum: A0-A7 bitti. Site yayında: https://omerfaruk3.github.io/handwritten-pdf/
 
 ## Hedef
 
@@ -164,13 +164,22 @@ Seçim: Texo (bkz. kararlar). Düz yazı için tesseract.js yerine PP-OCRv5 Lati
 
 ### 7. Yayın
 
-A6'da yapıldı. Site GitHub Pages'te durur: https://omerfaruk3.github.io/handwritten-pdf/. `docs/yayin.yml` görevi her zip yüklemesinden sonra testleri çalıştırıp siteyi yeniler. Kullanıcının bir kez yapacağı iki iş: depo ayarlarında Pages kaynağını "GitHub Actions" seçmek ve görev dosyasını GitHub'ın "yeni dosya" sayfasından eklemek.
+A6'da yapıldı. Site GitHub Pages'te durur: https://omerfaruk3.github.io/handwritten-pdf/. `docs/yayin.yml` görevi her zip yüklemesinden sonra testleri çalıştırıp siteyi yeniler. Kullanıcı gereken iki ayarı yaptı; yeni sürüm için zip yüklemek yeter.
 
 - **İlk açılış.** Açılışta inen kod sıkıştırılmış 1,7 MB'tan 136 KB'a indi. PDF araçları sayfa göründükten sonra arkada, formül dizgisi yalnızca taranmış sayfada iner.
 - **Tarayıcılar.** Chromium, Firefox 162 ve Safari'nin motoru olan WebKitGTK 2.52'de çevirme, defter, indirme, şablon ve taranmış sayfa okuma denendi. Gerçek bir iPhone veya Android telefon denenmedi.
 - **Safari.** Bir hafta uğranmayan sitenin kayıtlarını silebilir; harfleri olan Safari kullanıcısına dosyaya kaydetmesi söylenir.
 - **Aksaklıklar.** İnmeyen parça, kapalı depo, bozuk PDF ve beklenmedik hata için ayrı açıklama çıkar; boş sayfa kalmaz.
 - **Lisans.** Altbilgide kaynak koda ve lisanslara bağlantı var.
+
+### 8. Arayüz
+
+A7'de kullanıcının isteğiyle yenilendi: ayar değişince sayfayı görmek için aşağı inip çıkmak gerekmesin.
+
+- **Yan yana.** PDF açılınca ekran ikiye ayrılır: solda ayarlar, sağda kendi içinde kayan sayfalar. Her değişiklik sayfada hemen görünür. Harf çizme de sol panelde açılır; kaydedilen harf sayfada o anda yerini alır. Yan çevrilmiş telefonda da düzen budur.
+- **Telefon ve dik tablet.** Sayfa üstte kalır, ayarlar alttaki sekmelerden (Tarama, Harfler, Düzen, Yazı) açılır ve ekranın yarısını geçmez. Harf çizme tam ekrandır, çünkü parmakla çizmek yer ister.
+- **Her an elde.** İndirme, başka PDF, asıl PDF ile karşılaştırma, sayfa numarası ve bilgisayarda yakınlaştırma üstte durur.
+- **Açılış.** Başlık sitenin kendi motoruyla, varsa kullanıcının harfleriyle yazılır. Basılı ve el yazısı sayfa arasındaki çizgi kaydırılabilir. Kullanıcının alfabesi çizgili kâğıtta görünür.
 
 ## Araçlar
 
@@ -204,6 +213,7 @@ Her aşama ayrı bir sohbette yapılabilir. Aşama sonunda bu dosya ve `CLAUDE.m
 | A4 ✔ | Defter düzeni | Denklemler bölünmeden, okuma sırası bozulmadan akıyor |
 | A5 ✔ | Taranmış PDF ve formül düzeltme ekranı | Taranmış test sayfaları çevriliyor, şüpheli yerler işaretli |
 | A6 ✔ | Telefon uyumu, hız, iki dil, yayın; sitede depoya bağlantı (Texo'nun lisansı ister) | Site herkese açık adreste çalışıyor |
+| A7 ✔ | Yeni arayüz: ayarlar ile sayfa yan yana, telefonda alt sekmeler, yeni açılış ekranı | Ayar değişince sayfa, hiç kaydırmadan gözün önünde değişiyor |
 
 A2 ile gerçek dosyalarda kullanılabilen bir sürüm oldu. Kullanıcının istediği tam ilk sürüm A6 ile çıktı. Bundan sonrası kullanıcının gerçek dosyalarında, kâğıdında ve telefonunda gördüğü sorunlarla belirlenir.
 

@@ -2,6 +2,7 @@ import type { Doc } from '../document';
 import type { Texts } from '../i18n';
 import { isDoubtful } from '../scan/pages';
 import type { Spot } from './FixDialog';
+import { Group } from './Group';
 import type { ScanState } from './useScan';
 
 interface Props {
@@ -29,8 +30,7 @@ export function ScanCard({ doc, state, onStart, onStop, onReview, t }: Props) {
   const blank = scanned.filter((p) => p.scan!.read?.pieces.length === 0).length;
   const MB = (bytes: number) => Math.round(bytes / 1e6);
   return (
-    <section className="card scan">
-      <h2>{t.scan.title}</h2>
+    <Group tab="scan" title={t.scan.title}>
       {state.kind === 'loading' && (
         <>
           <progress value={state.bytes} max={state.total} aria-label={t.scan.loading(MB(state.bytes), MB(state.total))} />
@@ -78,6 +78,6 @@ export function ScanCard({ doc, state, onStart, onStop, onReview, t }: Props) {
           )}
         </>
       )}
-    </section>
+    </Group>
   );
 }

@@ -50,7 +50,7 @@ const packed = (data: string | Buffer) => gzipSync(data, { level: 9 }).toString(
 const scan = packed('"use strict";' + read(/^worker-.*\.js$/).replaceAll('import.meta.url', JSON.stringify(`${BASE}tarama.js`)));
 const ort = packed(readFileSync(find(/^ort-wasm.*\.wasm$/)));
 swap(/new URL\(`ornek\.pdf`,document\.baseURI\)/, JSON.stringify(`data:application/pdf;base64,${base64(`${DIST}/ornek.pdf`)}`));
-for (const file of ['basili.svg', 'el-yazisi.svg']) swap(new RegExp(`\\./${file.replace('.', '\\.')}`), `data:image/svg+xml;base64,${base64(`${DIST}/${file}`)}`);
+for (const file of ['ornek-basili.webp', 'ornek-el-yazisi.webp']) swap(new RegExp(`\\./${file.replace('.', '\\.')}`), `data:image/webp;base64,${base64(`${DIST}/${file}`)}`);
 swap(/\.\/licenses\.txt/, 'https://github.com/OmerFaruk3/handwritten-pdf');
 
 const safe = (code: string) => code.replaceAll('</script', '<\\/script').replaceAll('<!--', '<\\!--');

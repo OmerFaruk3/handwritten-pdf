@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { writePage, writeSheet, type Doc, type DocPage, type Scan } from '../document';
 import type { Hand, Placed } from '../hand/write';
 import type { Texts } from '../i18n';
@@ -8,14 +8,78 @@ import { renderPage, renderPart } from '../pdf/open';
 import { isDoubtful } from '../scan/pages';
 import { height, width } from '../scene/geometry';
 import type { Spot } from './FixDialog';
+import { Icon } from './Icon';
 import { paintInk } from './ink-view';
 
 export type View = 'hand' | 'original';
 
+const ZOOMS = [0.5, 0.67, 0.8, 1, 1.25, 1.5, 2];
+
+interface PreviewProps {
+  view: View;
+  onView: (view: View) => void;
+  /** Gösterilen sayfa sayısı. */
+  count: number;
+  children: ReactNode;
+  t: Texts;
+}
+
+/** Sayfaların kendi içinde kayan alanı: görünüm seçimi, kaçıncı sayfada olunduğu ve yakınlaştırma. */
+export function Preview({ view, onView, count, children, t }: PreviewProps) {
+  const pane = useRef<HTMLElement>(null);
+  const [zoom, setZoom] = useState(1);
+  const [at, setAt] = useState(1);
+
+  function locate() {
+    const { scrollTop, clientHeight } = pane.current!;
+    const pages = [...pane.current!.querySelectorAll<HTMLElement>('.page')];
+    setAt(Math.max(0, pages.findLastIndex((page) => page.offsetTop <= scrollTop + clientHeight / 2)) + 1);
+  }
+  // Yakınlaştırınca ve sayfa sayısı değişince bakılan yer kaybolmasın.
+  const before = useRef(zoom);
+  useLayoutEffect(() => {
+    pane.current!.scrollTop *= zoom / before.current;
+    before.current = zoom;
+    locate();
+  }, [zoom, count]);
+
+  const step = (by: -1 | 1) => setZoom(ZOOMS[ZOOMS.indexOf(zoom) + by] ?? zoom);
+  return (
+    <section className="view">
+      <div className="viewbar">
+        <span className="at">{count > 0 && t.result.at(Math.min(at, count), count)}</span>
+        <div className="tabs" role="group" aria-label={t.result.view}>
+          {(['hand', 'original'] as const).map((v) => (
+            <button key={v} aria-pressed={view === v} onClick={() => onView(v)}>
+              {t.result.views[v]}
+            </button>
+          ))}
+        </div>
+        <div className="zoom">
+          <button aria-label={t.result.smaller} disabled={zoom === ZOOMS[0]} onClick={() => step(-1)}>
+            <Icon name="less" />
+          </button>
+          <button title={t.result.fit} onClick={() => setZoom(1)}>
+            {t.result.zoom(Math.round(zoom * 100))}
+          </button>
+          <button aria-label={t.result.larger} disabled={zoom === ZOOMS.at(-1)} onClick={() => step(1)}>
+            <Icon name="more" />
+          </button>
+        </div>
+      </div>
+      <main ref={pane} className="preview" tabIndex={0} aria-label={t.result.preview} onScroll={locate}>
+        <div className="pages" style={{ '--zoom': zoom }}>
+          {children}
+        </div>
+      </main>
+    </section>
+  );
+}
+
 /** PDF'in sayfaları: el yazısıyla ya da asıl hâliyle. */
 export function Pages({ doc, hand, view, onFix, t }: { doc: Doc; hand: Hand; view: View; onFix: (spot: Spot) => void; t: Texts }) {
   return (
-    <main>
+    <>
       {doc.pages.map((page) => (
         <Sheet
           key={page.number}
@@ -28,14 +92,14 @@ export function Pages({ doc, hand, view, onFix, t }: { doc: Doc; hand: Hand; vie
           {view === 'hand' ? <PageInk page={page} hand={hand} /> : <Unread page={page} />}
         </Sheet>
       ))}
-    </main>
+    </>
   );
 }
 
 /** Defter sayfaları. */
 export function Notebook({ doc, sheets, paper, hand, t }: { doc: Doc; sheets: NotebookPage[]; paper: Paper; hand: Hand; t: Texts }) {
   return (
-    <main>
+    <>
       {sheets.map((sheet) => (
         <Sheet key={sheet.number} width={PAPER.width} height={PAPER.height} label={t.notebook.sheet(sheet.number)}>
           <Leaf paper={paper} />
@@ -43,27 +107,42 @@ export function Notebook({ doc, sheets, paper, hand, t }: { doc: Doc; sheets: No
           <SheetInk sheet={sheet} hand={hand} />
         </Sheet>
       ))}
-    </main>
+    </>
   );
 }
+
+/** Sayfanın ekrandaki eni. Yakınlaştırınca veya telefon yan çevrilince tuvaller yeniden çizilir. */
+const ShownWidth = createContext(0);
 
 /** Yalnızca ekrana yakın sayfalar çizilir; uzun PDF'lerde telefon belleği dolmaz. */
 function Sheet({ width, height, label, over, children }: { width: number; height: number; label: string; over?: ReactNode; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   const [near, setNear] = useState(false);
+  const [shown, setShown] = useState(0);
 
   useEffect(() => {
     const element = ref.current;
     if (!element) return;
-    const observer = new IntersectionObserver(([entry]) => setNear(entry?.isIntersecting ?? false), { rootMargin: '900px' });
+    const observer = new IntersectionObserver(([entry]) => setNear(entry?.isIntersecting ?? false), { root: element.closest('.preview'), rootMargin: '900px' });
     observer.observe(element);
-    return () => observer.disconnect();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const measure = new ResizeObserver(() => {
+      clearTimeout(timer);
+      // Pencere sürüklenirken her adımda değil, durunca çizilir.
+      timer = setTimeout(() => setShown(element.clientWidth), timer === undefined ? 0 : 150);
+    });
+    measure.observe(element);
+    return () => {
+      clearTimeout(timer);
+      observer.disconnect();
+      measure.disconnect();
+    };
   }, []);
 
   return (
     <div ref={ref} className="page" style={{ aspectRatio: `${width} / ${height}` }}>
       <div role="img" aria-label={label}>
-        {near && children}
+        {near && shown > 0 && <ShownWidth value={shown}>{children}</ShownWidth>}
       </div>
       {near && over}
     </div>
@@ -110,9 +189,10 @@ function Unread({ page: { scene } }: { page: DocPage }) {
 
 function Printed({ page }: { page: DocPage['original'] }) {
   const canvas = useRef<HTMLCanvasElement>(null);
+  const shown = useContext(ShownWidth);
   useEffect(() => {
-    if (canvas.current) return renderPage(page, canvas.current, canvas.current.clientWidth);
-  }, [page]);
+    if (canvas.current) return renderPage(page, canvas.current, shown);
+  }, [page, shown]);
   return <canvas ref={canvas} />;
 }
 
@@ -139,6 +219,7 @@ function resize(element: HTMLCanvasElement, w: number, h: number): number {
 function Clips({ doc, sheet }: { doc: Doc; sheet: NotebookPage }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const { clips } = sheet;
+  const shown = useContext(ShownWidth);
   useEffect(() => {
     const element = canvas.current;
     if (!element) return;
@@ -157,7 +238,7 @@ function Clips({ doc, sheet }: { doc: Doc; sheet: NotebookPage }) {
       live = false;
       for (const part of parts) part.cancel();
     };
-  }, [doc, clips]);
+  }, [doc, clips, shown]);
   return clips.length > 0 ? <canvas ref={canvas} data-clips={clips.length} /> : null;
 }
 
@@ -173,8 +254,9 @@ function SheetInk({ sheet, hand }: { sheet: NotebookPage; hand: Hand }) {
 
 function Ink({ placed, width, height }: { placed: Placed[]; width: number; height: number }) {
   const canvas = useRef<HTMLCanvasElement>(null);
+  const shown = useContext(ShownWidth);
   useEffect(() => {
     if (canvas.current) paintInk(canvas.current, placed, resize(canvas.current, width, height));
-  }, [placed, width, height]);
+  }, [placed, width, height, shown]);
   return <canvas ref={canvas} data-ink={placed.length} />;
 }

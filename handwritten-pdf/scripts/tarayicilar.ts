@@ -54,6 +54,8 @@ const until = async (script: string, what: string, seconds = 30) => {
 };
 const find = async (css: string): Promise<string> => Object.values(await call('POST', `${at}/element`, { using: 'css selector', value: css }))[0] as string;
 const press = (text: string) => run('const b = [...document.querySelectorAll("button, label")].find((e) => e.textContent.trim().startsWith(arguments[0])); b.scrollIntoView({ block: "center" }); b.click();', text);
+/** Telefon eninde ayarın alttaki sekmesini açar. */
+const show = (tab: string) => run('const b = document.querySelector(`.dock [data-tab=${arguments[0]}]`); if (b.offsetParent && b.ariaExpanded === "false") b.click();', tab);
 const shot = async (name: string) => {
   await new Promise((painted) => setTimeout(painted, 300));
   writeFileSync(`${OUT}/${which}-${width}-${name}.png`, Buffer.from(await call('GET', `${at}/screenshot`), 'base64'));
@@ -87,15 +89,20 @@ try {
     await run('document.querySelector(".picker .second").click()');
     await until('document.querySelector("canvas[data-ink]")', 'örnek sayfa');
     await new Promise((next) => setTimeout(next, 1500));
-    await shot('2-ust');
-    await run('document.querySelector(".page").scrollIntoView()');
-    await shot('3-sayfa');
+    await shot('2-sayfa');
+    await show('pen');
+    const painted = () => run('return document.querySelector(".preview canvas[data-ink]").toDataURL()');
+    const before = await painted();
+    await run('document.querySelectorAll("input[name=ink]")[1].click()');
+    await new Promise((next) => setTimeout(next, 1000));
+    check((await painted()) !== before, 'mürekkep rengi sayfada değişti');
+    await shot('3-yazi');
     const button = (await run('return document.documentElement.lang')) === 'tr' ? ["PDF'i indir", 'Defter', 'Kâğıda yaz', 'Harflerimi çiz'] : ['Download PDF', 'Notebook', 'Write on paper', 'Draw my letters'];
     for (const layout of ['same', 'notebook']) {
       if (layout === 'notebook') {
+        await show('layout');
         await press(button[1]!);
         await new Promise((next) => setTimeout(next, 1500));
-        await run('document.querySelector(".page").scrollIntoView()');
         await shot('4-defter');
       }
       await press(button[0]!);
@@ -105,10 +112,12 @@ try {
       writeFileSync(`${OUT}/${which}-${layout}.pdf`, data);
       check(data.subarray(0, 5).toString() === '%PDF-' && data.length > 100_000, `${ad} indi, ${Math.round(data.length / 1000)} KB`);
     }
+    await show('letters');
     await press(button[3]!);
-    await until('document.querySelector("dialog.draw canvas, dialog.draw svg")', 'çizim penceresi');
+    await until('document.querySelector(".draw .pad")', 'çizim ekranı');
     await shot('5-cizim');
-    await run('document.querySelector("dialog.draw .plain").click()');
+    await run('document.querySelector(".draw .plain").click()');
+    await until('!document.querySelector(".draw")', 'çizimin kapanması');
     await press(button[2]!);
     await until('document.querySelector("dialog.draw h3")', 'kâğıt penceresi');
     await shot('6-kagit');
@@ -116,7 +125,8 @@ try {
     await until('window.inen', 'inen şablon');
     check((await run('return window.inen.veri.length')) > 50_000, 'şablon indi');
   }
-  check(await run('return document.documentElement.scrollWidth <= innerWidth'), 'yatay taşma yok');
+  const wide = await run('const d = document.documentElement; return d.scrollWidth <= innerWidth ? "" : `${d.scrollWidth} > ${innerWidth} ` + [...document.querySelectorAll("body *")].filter((e) => e.getBoundingClientRect().right > innerWidth + 1).slice(0, 8).map((e) => `${e.tagName}.${e.getAttribute("class")}:${Math.round(e.getBoundingClientRect().right)}`).join(" ")');
+  check(wide === '', `yatay taşma yok ${wide}`);
   const errors = await run('return hatalar');
   check(errors.length === 0, `hata yok ${errors.join(' | ').slice(0, 600)}`);
 } catch (error) {
