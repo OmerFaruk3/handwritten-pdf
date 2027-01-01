@@ -11,7 +11,7 @@ import { stripText } from './pdf/strip.ts';
 import { makeBackground, replacePages } from './scan/background.ts';
 import { isScanned, POINT } from './scan/pages.ts';
 import type { Piece, ReadPage } from './scan/read.ts';
-import { sceneOf, write, type Written } from './scan/scene.ts';
+import type { Written } from './scan/scene.ts';
 import type { Matrix } from './scene/geometry.ts';
 import { mergeScene, type Scene } from './scene/merge.ts';
 import { readScene } from './scene/read.ts';
@@ -41,9 +41,8 @@ export interface Doc {
   background: Uint8Array;
   /** Belgeyle birlikte kapatılacak pdf.js belgeleri. */
   opened: Set<PDFDocumentProxy>;
+  close: () => void;
 }
-
-export const closeDocument = ({ opened }: Doc) => opened.forEach((d) => void d.loadingTask.destroy());
 
 /** PDF'i okur, sembollerini çıkarır ve yazısı silinmiş bir kopyasını hazırlar. İptal edilirse null döner. */
 export async function openDocument(
@@ -82,7 +81,8 @@ export async function openDocument(
     const scan = isScanned(scene) ? { read: null, written: new Map(), background: null } : null;
     pages.push({ ...page, scene: { ...scene, rules, graphics }, background: await blank.getPage(page.number), scan });
   }
-  return { name: file.name, pages, background, opened: new Set([original, blank]) };
+  const opened = new Set([original, blank]);
+  return { name: file.name, pages, background, opened, close: () => opened.forEach((d) => void d.loadingTask.destroy()) };
 }
 
 /** Henüz okunmamış taranmış sayfalar. */
@@ -90,6 +90,8 @@ export const unreadPages = (doc: Doc) => doc.pages.filter((p) => p.scan && !p.sc
 
 /** Okunan (veya düzeltilen) taranmış sayfanın belgedeki yeni hâli. */
 export async function scannedPage(doc: Doc, number: number, read: ReadPage, assets: string): Promise<DocPage> {
+  // Formül dizgisi büyüktür, yalnızca taranmış sayfada iner.
+  const { sceneOf, write } = await import('./scan/scene.ts');
   const old = doc.pages.find((p) => p.number === number)!;
   const before = new Map(old.scan?.read?.pieces.map((p) => [p, old.scan!.written.get(p.id)!]));
   const written = new Map(read.pieces.map((p) => [p.id, before.has(p) ? before.get(p)! : write(p)]));

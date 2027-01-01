@@ -1,15 +1,18 @@
-// Derlenmiş siteyi, çift tıklayınca açılan tek bir HTML dosyasına çevirir. Site yayına çıkana kadar denemek için.
-// Kullanım: npm run build && node scripts/tek-dosya.ts çıktı.html
-import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
+// Siteyi, çift tıklayınca açılan tek bir HTML dosyası olarak derler. Yayına çıkmadan denemek için.
+// Kullanım: node scripts/tek-dosya.ts çıktı.html
+import { readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
+import { build } from 'vite';
 
 const output = process.argv[2];
 if (!output) throw new Error('Kullanım: node scripts/tek-dosya.ts çıktı.html');
-const assets = readdirSync('dist/assets');
+const DIST = 'node_modules/.tek-dosya';
+await build({ mode: 'tek-dosya', logLevel: 'warn', build: { outDir: DIST } });
+const assets = readdirSync(`${DIST}/assets`);
 const find = (pattern: RegExp) => {
   const found = assets.filter((f) => pattern.test(f));
-  if (found.length !== 1) throw new Error(`dist/assets içinde ${pattern} için ${found.length} dosya var`);
-  return `dist/assets/${found[0]}`;
+  if (found.length !== 1) throw new Error(`assets içinde ${pattern} için ${found.length} dosya var`);
+  return `${DIST}/assets/${found[0]}`;
 };
 const read = (pattern: RegExp) => readFileSync(find(pattern), 'utf8');
 const base64 = (path: string) => readFileSync(path).toString('base64');
@@ -18,7 +21,7 @@ const base64 = (path: string) => readFileSync(path).toString('base64');
 const BASE = 'https://gomulu.invalid/';
 const files: Record<string, string> = {};
 for (const dir of ['cmaps', 'standard_fonts', 'wasm']) {
-  for (const file of readdirSync(`dist/pdfjs/${dir}`)) files[`${BASE}pdfjs/${dir}/${file}`] = base64(`dist/pdfjs/${dir}/${file}`);
+  for (const file of readdirSync(`${DIST}/pdfjs/${dir}`)) files[`${BASE}pdfjs/${dir}/${file}`] = base64(`${DIST}/pdfjs/${dir}/${file}`);
 }
 const worker = `const gomulu = ${JSON.stringify(files)};
 const asilFetch = globalThis.fetch;
@@ -46,11 +49,15 @@ const packed = (data: string | Buffer) => gzipSync(data, { level: 9 }).toString(
 // İşçi kendi adresine göre dosya aramaya kalkarsa `blob:` adresinden yeni adres türetemez.
 const scan = packed('"use strict";' + read(/^worker-.*\.js$/).replaceAll('import.meta.url', JSON.stringify(`${BASE}tarama.js`)));
 const ort = packed(readFileSync(find(/^ort-wasm.*\.wasm$/)));
-swap(/new URL\(`ornek\.pdf`,document\.baseURI\)/, JSON.stringify(`data:application/pdf;base64,${base64('dist/ornek.pdf')}`));
+swap(/new URL\(`ornek\.pdf`,document\.baseURI\)/, JSON.stringify(`data:application/pdf;base64,${base64(`${DIST}/ornek.pdf`)}`));
+for (const file of ['basili.svg', 'el-yazisi.svg']) swap(new RegExp(`\\./${file.replace('.', '\\.')}`), `data:image/svg+xml;base64,${base64(`${DIST}/${file}`)}`);
+swap(/\.\/licenses\.txt/, 'https://github.com/OmerFaruk3/handwritten-pdf');
 
 const safe = (code: string) => code.replaceAll('</script', '<\\/script').replaceAll('<!--', '<\\!--');
-const html = readFileSync('dist/index.html', 'utf8')
+const html = readFileSync(`${DIST}/index.html`, 'utf8')
   .replace(/<script type="module"[^>]*><\/script>/, '')
+  .replace(/<link rel="apple-touch-icon"[^>]*>/, '')
+  .replace('./simge.svg', () => `data:image/svg+xml;base64,${base64(`${DIST}/simge.svg`)}`)
   .replace(/<link rel="stylesheet"[^>]*>/, () => `<style>${read(/\.css$/)}</style>`)
   .replace('</body>', () => `<script type="text/plain" id="isci">${Buffer.from(worker).toString('base64')}</script>
 <script type="text/plain" id="tarama">${scan}</script>
@@ -73,3 +80,4 @@ globalThis.isciAdresi = URL.createObjectURL(new Blob([kod], { type: 'text/javasc
 </body>`);
 writeFileSync(output, html);
 console.log(`${output}: ${(html.length / 1e6).toFixed(1)} MB`);
+rmSync(DIST, { recursive: true });

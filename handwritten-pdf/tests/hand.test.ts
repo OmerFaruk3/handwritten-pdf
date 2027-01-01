@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { KNOWN, reader, roots } from '../src/hand/alphabet.ts';
-import { drawingBox, inkPath, type Drawing } from '../src/hand/ink.ts';
+import { drawingBox, inkPath, mapDrawing, type Drawing } from '../src/hand/ink.ts';
 import { fromFile, toFile } from '../src/hand/store.ts';
 import { createHand, writeScene, type Placed, type Style } from '../src/hand/write.ts';
 import { centerX, centerY, transformBox } from '../src/scene/geometry.ts';
@@ -29,10 +29,42 @@ test('çizilen harften türeyen semboller de kullanıcının elinden çıkar', (
   for (const sym of ['≤', '>', '≪', 'ğ', ')', 'ı', 'ℝ', 'í']) expect(resolve(sym)?.own, sym).toBe(true);
   for (const sym of ['x', '+', 'ş', ']']) expect(resolve(sym)?.own, sym).toBe(false);
   expect(resolve('ı')!.samples[0]).toHaveLength(1);
-  // `)`, `(` işaretinin aynadaki görüntüsüdür: karnı sağda.
+  // `)`, `(` işaretinin yarım tur dönmüş hâlidir: karnı sağda.
   const [stroke] = resolve(')')!.samples[0]!;
   const box = drawingBox([stroke!]);
   expect(stroke![3]).toBeCloseTo(box.x1);
+});
+
+test('yana yatık yazanın türetilen işaretleri de aynı yöne yatar', () => {
+  const ready = reader({});
+  /** Üst yarının orta noktası alt yarınınkinden ne kadar sağda. */
+  const lean = (d: Drawing) => {
+    const box = drawingBox(d);
+    const middle = (upper: boolean) => {
+      const xs = d.flatMap((stroke) => stroke.flatMap((x, i) => (i % 3 === 0 && stroke[i + 1]! < centerY(box) === upper ? [x] : [])));
+      return (Math.min(...xs) + Math.max(...xs)) / 2;
+    };
+    return middle(true) - middle(false);
+  };
+  for (const [from, to] of ['()', '[]', '{}', 'E∃', '⊏⊐'].map((pair) => [...pair] as [string, string])) {
+    const slanted = mapDrawing(ready(from)!.samples[0]!, (x, y) => [x - 0.3 * y, y]);
+    const letters = reader({ [from]: [slanted] });
+    expect(lean(letters(from)!.samples[0]!), from).toBeGreaterThan(0.05);
+    expect(lean(letters(to)!.samples[0]!), to).toBeGreaterThan(0.03);
+  }
+});
+
+test('yana yatık yazanın parantezi dar kutuda da uzun kutuda da kıvrımını korur', () => {
+  const slanted = mapDrawing(reader({})('(')!.samples[0]!, (x, y) => [x - 0.35 * y, y]);
+  const hand = createHand({ '(': [slanted] }, { ...style, mess: 0 });
+  const glyph = scene.glyphs.find((g) => g.sym === '(')!;
+  for (const sym of ['(', ')']) {
+    for (const [wide, tall] of [[0.27, 1], [0.5, 2.4], [0.67, 4]] as const) {
+      const { box } = hand.shelf({ ...glyph, sym }, { x0: 0, y0: -tall, x1: wide, y1: 0 }, 0)!.make(0);
+      expect(box.x1 - box.x0, `${sym} ${tall}`).toBeGreaterThan(0.7 * wide);
+      expect(box.x1 - box.x0, `${sym} ${tall}`).toBeLessThan(wide + 0.15);
+    }
+  }
 });
 
 test('kullanıcıya yalnızca çizmesi yeten parçalar sorulur', () => {

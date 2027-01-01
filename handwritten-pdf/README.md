@@ -2,7 +2,9 @@
 
 PDF'leri kendi el yazına çeviren web sitesi. Denklemler ve matematik sembolleri önceliklidir. Her şey tarayıcıda çalışır, dosyalar cihazdan çıkmaz.
 
-Durum: geliştiriliyor. Şu an çalışanlar:
+Site: https://omerfaruk3.github.io/handwritten-pdf/
+
+Neler yapar:
 
 - LaTeX ve Word'den çıkan PDF'leri, sayfa düzenini bozmadan el yazısına çevirip indirme
 - Aynı PDF'i çizgili, kareli veya düz defter kâğıdına yeniden dizme; bölümleri çıkarma ve sırasını değiştirme

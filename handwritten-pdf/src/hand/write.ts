@@ -15,7 +15,7 @@ export interface Style {
   seed: number;
 }
 
-/** Mürekkebe çevrilmiş tek harf çeşidi. Birim em; sayfada yalnızca taşınır, hafifçe döner ve daralır. */
+/** Mürekkebe çevrilmiş tek harf çeşidi, eğimiyle birlikte. Birim em; sayfada yalnızca taşınır ve daralır. */
 export interface Stamp {
   sym: string;
   path: number[];
@@ -29,6 +29,9 @@ type Kind = 'letter' | 'mark' | 'fit' | 'stretch' | 'root';
 
 const MARKS = new Set('.,;:\'"’‘“”…‚„');
 const STRETCH = new Set('()[]{}⟨⟩⌊⌋⌈⌉⟦⟧|∥⎰⎱/\\⏞⏟ˆ˜¯⃗−=–—→←↔⟶⟵⟷⇒⇐⇔⟹⟸⟺↑↓↕⇑⇓⇕↦⟼⌢⌣');
+
+/** İki ucu alt alta duran ayraçlar. */
+const PAIRED = new Set('()[]{}⟨⟩⟦⟧|∥');
 
 function kindOf(sym: string): Kind {
   if (sym === '√') return 'root';
@@ -74,7 +77,9 @@ export function createHand(alphabet: Alphabet, style: Style): Hand {
           const r = random(hash(style.seed, key, variant));
           const sample = found.samples[variant % found.samples.length]!;
           const loose = kind === 'letter' || kind === 'fit' ? style.mess : style.mess * 0.6;
-          const drawing = shape(vary(sample, loose, r), kind, goal, pen, bar);
+          const straight = shape(vary(PAIRED.has(sym) ? upright(sample, height(goal)) : sample, loose, r), kind, goal, pen, bar);
+          // Eğim burada verilir. Sayfaya yerleştirirken verilseydi Firefox kopyalanan her harfi ayrı satır sanırdı.
+          const drawing = tilt(straight, spread(r) * style.mess * (kind === 'stretch' || kind === 'root' ? 0.0125 : 0.036));
           const b = drawingBox(drawing);
           return {
             sym,
@@ -121,7 +126,36 @@ function shape(d: Drawing, kind: Kind, target: Box, pen: number, bar: number): D
     if (sx > sy * limit) [x0, x1] = around(x0, x1, w * sy * limit);
     else if (sy > sx * limit) [y0, y1] = around(y0, y1, h * sx * limit);
   }
+  // Yana yatık çizilen parantez basılı dar kutuya sıkışırsa düz çizgiye döner; iki yanındaki boşluktan biraz alır.
+  if (kind === 'stretch' && h > 1.5 * w && y1 - y0 > 1.5 * (x1 - x0)) {
+    const wanted = Math.min(w * Math.min(1, (y1 - y0) / h), x1 - x0 + 0.12);
+    if (wanted > x1 - x0) [x0, x1] = around(x0, x1, wanted);
+    // `fitInto` ince uzun çizimi düz çizgi sayıp genişletmez; kıvrımı olan parantez ise basılı ene açılır.
+    const [sx, sy] = [(x1 - x0) / w, (y1 - y0) / h];
+    if (w > 0.06 * h && sy <= 1.5 * sx) return mapDrawing(d, (x, y) => [(x0 + x1) / 2 + (x - centerX(b)) * Math.min(sx, 2.5 * sy), (y0 + y1) / 2 + (y - centerY(b)) * sy]);
+  }
   return ends(d, b, { x0, y0, x1, y1 }) ?? fitInto(d, x0, y0, x1, y1);
+}
+
+/** Büyük parantez elde de dik çizilir. Uzadıkça çizimin eğimi azalır, yoksa kıvrımı kaybolup düz çizgiye döner. */
+function upright(d: Drawing, tall: number): Drawing {
+  const b = drawingBox(d);
+  const extra = Math.min(1, tall / height(b) - 1);
+  if (!(extra > 0) || height(b) < 0.2) return d;
+  const points = d.flatMap((stroke) => densify(stroke, 0.04).flatMap((x, i, all) => (i % 3 === 0 ? [[x, all[i + 1]!] as const] : [])));
+  const middle = (from: number, to: number) => {
+    const xs = points.filter(([, y]) => y >= b.y0 + from * height(b) && y <= b.y0 + to * height(b)).map(([x]) => x);
+    return xs.reduce((sum, x) => sum + x, 0) / xs.length;
+  };
+  const lean = (middle(0, 0.2) - middle(0.8, 1)) / (0.8 * height(b));
+  return mapDrawing(d, (x, y) => [x + lean * extra * (y - centerY(b)), y]);
+}
+
+/** Çizimi kendi ortası etrafında döndürür. */
+function tilt(d: Drawing, angle: number): Drawing {
+  const b = drawingBox(d);
+  const [x0, y0, cos, sin] = [centerX(b), centerY(b), Math.cos(angle), Math.sin(angle)];
+  return mapDrawing(d, (x, y) => [x0 + cos * (x - x0) - sin * (y - y0), y0 + sin * (x - x0) + cos * (y - y0)]);
 }
 
 const around = (a: number, z: number, size: number): [number, number] => [(a + z - size) / 2, (a + z + size) / 2];
@@ -190,15 +224,10 @@ export function writeScene(scene: Scene, hand: Hand, page: number): Placed[] {
 
   function put(l: Local, stamp: Stamp, x: number, y: number, stretchX: number, freedom: number) {
     const size = l.glyph.size;
-    const c = { x: centerX(stamp.box), y: centerY(stamp.box) };
     const m = style.mess * freedom;
-    const [turn, dx, dy] = [spread(r) * m * 0.05, spread(r) * m * 0.03 * size, spread(r) * m * 0.035 * size];
-    const [cos, sin] = [Math.cos(turn), Math.sin(turn)];
-    // Harf kendi ortası etrafında döner, sonra yerine taşınır.
-    const at: Matrix = [cos * stretchX * size, sin * stretchX * size, -sin * size, cos * size, x + c.x * stretchX * size + dx, y + c.y * size + dy];
-    const local = multiply(at, [1, 0, 0, 1, -c.x, -c.y]);
-    const matrix = multiply(l.toPage, local);
-    const [px, py] = drift(...apply(matrix, c.x, c.y));
+    const [dx, dy] = [spread(r) * m * 0.03 * size, spread(r) * m * 0.035 * size];
+    const matrix = multiply(l.toPage, [stretchX * size, 0, 0, size, x + dx, y + dy]);
+    const [px, py] = drift(...apply(matrix, centerX(stamp.box), centerY(stamp.box)));
     out.push({ stamp, matrix: [matrix[0], matrix[1], matrix[2], matrix[3], matrix[4] + px, matrix[5] + py], color: tint(l.glyph.color) });
   }
 

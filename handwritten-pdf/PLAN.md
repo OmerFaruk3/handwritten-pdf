@@ -1,6 +1,6 @@
 # PDF'i kendi el yazına çeviren site: plan
 
-Son güncelleme: 1 Ocak 2027. Durum: A0, A1, A2, A3, A4 ve A5 bitti, sırada A6.
+Son güncelleme: 1 Ocak 2027. Durum: A0-A6 bitti. Planlanan ilk sürüm tamam; yayın için kullanıcının GitHub'daki iki adımı kaldı (bölüm 7).
 
 ## Hedef
 
@@ -116,7 +116,7 @@ A4 ölçümü: aynı 12 makale (263 sayfa, 651.355 sembol) deftere çevrildi, ç
 
 Bilinen küçük kusurlar: belgede başka yerde geçmeyen tireli kelime satır sonuna denk gelirse tiresini kaybedebilir (`sequence-aligned`); yan yana iki şeklin açıklaması tek paragrafta birleşebilir; eski bitmap fontlarda kalın yazı ayırt edilmez.
 
-İki düzende de geçerli, A6'da ele alınacak: indirilen PDF'ten metin kopyalama ve arama Chrome'da doğru çalışıyor, Firefox'un görüntüleyicisi kelimeleri harf ortasından bölüyor.
+İndirilen PDF'ten metin kopyalama ve arama Chrome'da da Firefox'ta da çalışır (Firefox A6'da düzeldi). 12 makalenin 11'inde, asıl PDF'ten kopyalanan dört harf ve üstü kelimelerin en az %96'sı el yazılı PDF'ten de bütün kopyalanıyor, çoğunda %99'dan fazlası. Kalan makale (0704.0001) %65: asıl PDF'in kendi metni bozuk (`ulation`, `ross`), el yazılısı o kelimeleri doğru yazıyor.
 
 ### 6. Taranmış PDF
 
@@ -162,6 +162,16 @@ Gerçek tarama olarak yalnızca OCRmyPDF projesinin deneme belgesi (tek sayfalı
 
 Seçim: Texo (bkz. kararlar). Düz yazı için tesseract.js yerine PP-OCRv5 Latin kullanıldı: 8 MB, ve Türkçe deneme taramasında 1547 harfte hatası yoktu (Tesseract'ta 6).
 
+### 7. Yayın
+
+A6'da yapıldı. Site GitHub Pages'te durur: https://omerfaruk3.github.io/handwritten-pdf/. `docs/yayin.yml` görevi her zip yüklemesinden sonra testleri çalıştırıp siteyi yeniler. Kullanıcının bir kez yapacağı iki iş: depo ayarlarında Pages kaynağını "GitHub Actions" seçmek ve görev dosyasını GitHub'ın "yeni dosya" sayfasından eklemek.
+
+- **İlk açılış.** Açılışta inen kod sıkıştırılmış 1,7 MB'tan 136 KB'a indi. PDF araçları sayfa göründükten sonra arkada, formül dizgisi yalnızca taranmış sayfada iner.
+- **Tarayıcılar.** Chromium, Firefox 162 ve Safari'nin motoru olan WebKitGTK 2.52'de çevirme, defter, indirme, şablon ve taranmış sayfa okuma denendi. Gerçek bir iPhone veya Android telefon denenmedi.
+- **Safari.** Bir hafta uğranmayan sitenin kayıtlarını silebilir; harfleri olan Safari kullanıcısına dosyaya kaydetmesi söylenir.
+- **Aksaklıklar.** İnmeyen parça, kapalı depo, bozuk PDF ve beklenmedik hata için ayrı açıklama çıkar; boş sayfa kalmaz.
+- **Lisans.** Altbilgide kaynak koda ve lisanslara bağlantı var.
+
 ## Araçlar
 
 | İş | Araç | Lisans |
@@ -193,9 +203,9 @@ Her aşama ayrı bir sohbette yapılabilir. Aşama sonunda bu dosya ve `CLAUDE.m
 | A3 ✔ | Kâğıt şablonu ve fotoğraftan okuma | Telefonla çekilmiş dolu şablon doğru harflere ayrılıyor |
 | A4 ✔ | Defter düzeni | Denklemler bölünmeden, okuma sırası bozulmadan akıyor |
 | A5 ✔ | Taranmış PDF ve formül düzeltme ekranı | Taranmış test sayfaları çevriliyor, şüpheli yerler işaretli |
-| A6 | Telefon uyumu, hız, iki dil, yayın; sitede depoya bağlantı (Texo'nun lisansı ister) | Site herkese açık adreste çalışıyor |
+| A6 ✔ | Telefon uyumu, hız, iki dil, yayın; sitede depoya bağlantı (Texo'nun lisansı ister) | Site herkese açık adreste çalışıyor |
 
-A2 ile gerçek dosyalarda kullanılabilen bir sürüm oldu. Kullanıcının istediği tam ilk sürüm A6 sonunda çıkar.
+A2 ile gerçek dosyalarda kullanılabilen bir sürüm oldu. Kullanıcının istediği tam ilk sürüm A6 ile çıktı. Bundan sonrası kullanıcının gerçek dosyalarında, kâğıdında ve telefonunda gördüğü sorunlarla belirlenir.
 
 ## Riskler
 

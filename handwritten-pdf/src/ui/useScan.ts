@@ -12,10 +12,13 @@ export type ScanState =
   | { kind: 'reading'; done: number; total: number; share: number; left: number | null }
   | { kind: 'failed'; problem: 'download' | 'read' };
 
+/** Düzeltme penceresi ve formül dizgisi. Okunan sayfa gösterilmeden önce iner ki dokununca hemen açılsın. */
+export const loadFixDialog = () => import('./FixDialog').then(({ FixDialog }) => ({ default: FixDialog }));
+
 const makeCanvas = (width: number, height: number) => Object.assign(document.createElement('canvas'), { width, height });
 
 /** Taranmış sayfaların okunması: modellerin inmesi, sayfaların sırayla okunması, sonucun saklanması. */
-export function useScan(doc: Doc | null, file: File | null, assets: string, onPage: (opened: Doc['opened'], page: DocPage) => void) {
+export function useScan(doc: Doc, file: File, assets: string, onPage: (page: DocPage) => void) {
   const [state, setState] = useState<ScanState>({ kind: 'idle', missing: null });
   const latest = useRef(doc);
   latest.current = doc;
@@ -34,19 +37,18 @@ export function useScan(doc: Doc | null, file: File | null, assets: string, onPa
   /** Okunan sayfayı belgeye koyar; bu arada başka dosya açıldıysa bir şey yapmaz. */
   const put = useCallback(
     async (number: number, read: ReadPage, opened: Doc['opened']) => {
+      await loadFixDialog();
       const current = latest.current;
-      if (!current || current.opened !== opened) return;
-      const page = await scannedPage(current, number, read, assets);
-      place.current(opened, page);
+      if (current.opened !== opened) return;
+      place.current(await scannedPage(current, number, read, assets));
     },
     [assets],
   );
 
-  const opened = doc?.opened ?? null;
+  const { opened } = doc;
   // Aynı dosya daha önce okunduysa sayfaları ve düzeltmeleri hazırdır.
   useEffect(() => {
-    if (!opened || !file) return;
-    const waiting = unreadPages(latest.current!);
+    const waiting = unreadPages(latest.current);
     if (waiting.length === 0) return;
     print.current = file.arrayBuffer().then((data) => fingerprint(new Uint8Array(data)));
     let live = true;
@@ -70,7 +72,7 @@ export function useScan(doc: Doc | null, file: File | null, assets: string, onPa
 
   const start = useCallback(async () => {
     const current = latest.current;
-    if (!current || work.current) return;
+    if (work.current) return;
     const abort = new AbortController();
     let scanner: Scanner | null = null;
     const own = {
@@ -86,6 +88,7 @@ export function useScan(doc: Doc | null, file: File | null, assets: string, onPa
       setState({ kind: 'loading', bytes: 0, total: (await missingBytes()) || 1 });
       const files = await fetchModels((bytes, total) => live() && setState({ kind: 'loading', bytes, total }), abort.signal);
       if (!live()) return;
+      await loadFixDialog();
       scanner = await createScanner(files);
       if (!live()) return scanner.close();
       problem = 'read';
@@ -134,8 +137,8 @@ export function useScan(doc: Doc | null, file: File | null, assets: string, onPa
   const change = useCallback(
     async (number: number, piece: Piece) => {
       const current = latest.current;
-      const read = current?.pages.find((p) => p.number === number)?.scan?.read;
-      if (!current || !read) return;
+      const read = current.pages.find((p) => p.number === number)?.scan?.read;
+      if (!read) return;
       const fixed = { ...read, pieces: read.pieces.map((p) => (p.id === piece.id ? piece : p)) };
       await put(number, fixed, current.opened);
       const key = await print.current;

@@ -2,6 +2,8 @@ import type { PDFPageProxy } from '../pdf/open.ts';
 import { centerX, centerY } from '../scene/geometry.ts';
 import type { Scene } from '../scene/merge.ts';
 import type { Color } from './image.ts';
+import type { Piece } from './read.ts';
+import type { Written } from './scene.ts';
 
 /** Modellerin alıştığı çözünürlük. */
 const DPI = 200;
@@ -50,3 +52,6 @@ export async function pageImage(page: PDFPageProxy, makeCanvas: MakeCanvas): Pro
   canvas.width = canvas.height = 0;
   return { width, height, data };
 }
+
+/** Kullanıcının bakması gereken parça: yazılamadı ya da yanlış okunmuş olabilir. */
+export const isDoubtful = (piece: Piece, written: Written | null) => piece.verdict === null && (written === null || written.doubt);

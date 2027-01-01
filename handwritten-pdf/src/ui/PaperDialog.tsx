@@ -1,3 +1,4 @@
+import '../pdf/worker';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Alphabet } from '../hand/alphabet';
 import type { Drawing } from '../hand/ink';

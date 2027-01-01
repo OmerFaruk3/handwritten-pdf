@@ -15,7 +15,7 @@ import { openPdf } from '../src/pdf/open.ts';
 import { readerOf } from '../src/scan/infer.ts';
 import { pageImage } from '../src/scan/pages.ts';
 import { readPage } from '../src/scan/read.ts';
-import { isDoubtful } from '../src/scan/scene.ts';
+import { isDoubtful } from '../src/scan/pages.ts';
 import type { Glyph } from '../src/scene/merge.ts';
 import { nodeRun } from './modeller.ts';
 

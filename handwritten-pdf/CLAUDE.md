@@ -14,7 +14,8 @@ Kullanıcı Türkçe konuşuyor. Ona Türkçe ve teknik olmayan bir dille yaz.
 - A3 bitti: yazdırılabilir kâğıt şablonu, fotoğraftan veya taranmış PDF'ten harf okuma, gözden geçirme ekranı. Yalnızca üretilmiş fotoğraflarla denendi. Kullanıcı gerçek fotoğraf gönderirse önce onunla dene.
 - A4 bitti: defter düzeni (çizgili, kareli, düz kâğıt), yazı boyu, bölümleri çıkarma ve sırasını değiştirme, defter PDF'i.
 - A5 bitti: taranmış PDF okuma (sayfadaki yazı, formül, tablo, şekil), şüpheli yerleri işaretleme, kelime ve formül düzeltme ekranı. Formüllü sayfalar yalnızca üretilmiş taramalarla denendi. Kullanıcı gerçek bir tarama gönderirse önce onunla dene.
-- Sırada A6: telefon uyumu, hız, iki dil, yayın. Yayındaki sitede depoya bağlantı olmalı (Texo'nun AGPL lisansı ister).
+- A6 bitti: ilk açılış hızı, Firefox'ta metin kopyalama, Firefox ve WebKit denemesi, açılış örneği, altbilgi, yayın görevi. Altbilgideki kaynak kod bağlantısını kaldırma: Texo'nun AGPL lisansı ister.
+- Planlanan aşamalar bitti. Yeni sohbette önce https://omerfaruk3.github.io/handwritten-pdf/ yayında mı bak (ağ izni `omerfaruk3.github.io` ister). Değilse kullanıcı `PLAN.md` bölüm 7'deki iki adımı yapmamıştır.
 
 Her aşamanın sonunda bu bölümü ve `PLAN.md` içindeki durumu güncelle.
 
@@ -28,9 +29,10 @@ Her aşamanın sonunda bu bölümü ve `PLAN.md` içindeki durumu güncelle.
 - `src/notebook/` defter düzeni. `regions.ts` sayfayı şekil, tablo ve sütunlara ayırır, `rows.ts` satır ve kelimeleri, `blocks.ts` paragraf, başlık, madde, denklem bloklarını bulur, `words.ts` satır sonunda bölünen kelimeleri birleştirir, `story.ts` bütün sayfaları tek akışa dizer, `layout.ts` akışı deftere yerleştirir, `paper.ts` kâğıdın ölçüleri ve çizgileri. Çıktısı yine bir sahnedir: `writeScene` onu da olduğu gibi yazar.
 - `src/pdf/strip.ts` eski yazıyı ve elle çizilecek çizgileri PDF'ten siler, `src/pdf/export.ts` el yazısını Type3 font olarak ekler (`writePdf` aynı düzen, `writeNotebook` defter).
 - `src/scan/` taranmış sayfa. `read.ts` ana giriş (`readPage`): `clean.ts` yönü, eğikliği ve zemini düzeltir, `lines.ts` mürekkebi satır, formül, çizgi ve şekle ayırır, `infer.ts` modellere sorar (`Reader` arayüzü), sonuç `Piece` listesidir (kelime ya da formül; kullanıcı bunları düzeltir). `tex.ts` LaTeX'i MathJax ile dizip sembol ve kutulara çevirir, `scene.ts` parçaları sahneye yerleştirir ve şüpheye karar verir, `background.ts` taranmış sayfanın yerine geçen beyaz sayfayı yapar. `scanner.ts` + `worker.ts` tarayıcıdaki işçi takımı, `store.ts` modelleri ve okunan sayfaları saklar, `models.ts` adres ve özetler, `LICENSE-models.txt` lisanslar.
+- Kod üç parça hâlinde iner: `src/App.tsx` (kabuk: dil, dosya seçme, harfler), `src/ui/Work.tsx` (açık PDF: düzen, ayarlar, indirme) ve `src/scan/scene.ts` + `FixDialog.tsx` (taranmış sayfa). `App.tsx` ve ondan doğrudan yüklenenler pdf.js, pdf-lib veya MathJax'i içeri almamalı; derleme çıktısında `index-*.js` 500 KB'ı geçerse biri almıştır.
 - `src/ui/useScan.ts` okumayı yürütür, `ScanCard.tsx` indirme, ilerleme ve özet kartı, `FixDialog.tsx` düzeltme penceresi.
 - `src/document.ts` PDF'i açmaktan yazmaya kadar olan akış; hem site hem `scripts/cevir.ts` kullanır.
-- `src/App.tsx`, `src/ui/`, `src/i18n.ts` arayüz ve metinler (Türkçe, İngilizce). `public/ornek.pdf` sitedeki örnek sayfa.
+- `src/ui/`, `src/i18n.ts` arayüz ve metinler (Türkçe, İngilizce). `public/ornek.pdf` sitedeki örnek sayfa; `public/` içindeki svg ve png'ler üretilmiştir: `scripts/gorseller.ts`.
 
 ## Çalıştırma
 
@@ -39,6 +41,7 @@ Her aşamanın sonunda bu bölümü ve `PLAN.md` içindeki durumu güncelle.
 - `npm test`: testler. `npm run build`: tip kontrolü ve derleme.
 - `npm run goruntu`: siteyi derleyip Chromium'da kullanır (PDF açar, harf çizer, şablonu indirip doldurulmuş fotoğrafını yükler, PDF indirir), `.goruntu/` içine bilgisayar ve telefon ekran görüntülerini ve inen PDF'i koyar. Görünen bir şey değiştiyse çalıştır ve görüntülere gerçekten bak: taşma, üst üste binme, okunmayan yazı, yanlış işaretlenen sembol.
 - `npm run goruntu:tarama`: aynı şeyi taranmış PDF ile yapar (okutma, durdurma, düzeltme, indirme, yeniden açma). Modelleri `.modeller/` klasöründen alır; klasör yoksa `node scripts/cevir.ts tests/fixtures/taranmis.pdf çıktı.pdf` onları Hugging Face'ten indirir (305 MB; ağ izni `huggingface.co` ve `us.aws.cdn.hf.co` ister). `ADRES=file:///…/deneme.html` ile tek dosyalık sürüm denenir.
+- `node scripts/tarayicilar.ts firefox|webkit [genişlik] [--tarama]`: siteyi gerçek Firefox'ta ve Safari'nin motorunda kullanır (önce `npm run build`). WebKit: `apt-get install webkit2gtk-driver xvfb`, sonra `WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1 xvfb-run -a node …`. Firefox: conda-forge'dan `firefox` ve `geckodriver` (micromamba ile), `PATH`'e eklenir.
 - `node scripts/tarama-testi.ts`: tarama testlerinin verisini yeniler (`taranmis.pdf` ve modellerin kaydedilmiş yanıtları). Testler modelleri indirmez. Okuma kodu modellere başka şeritler sormaya başlarsa test bunu söyler, o zaman çalıştır.
 - `node scripts/incele.ts dosya.pdf [sayfa sayısı]`: bir PDF'in sembol dökümü; kayıp, tanınmayan ve birleşmemiş sembolleri yazar. Sembol koduna dokunduysan birkaç arXiv makalesinde çalıştır.
 - `node scripts/cevir.ts girdi.pdf çıktı.pdf [harflerim.json] [--defter cizgili|kareli|duz] [--boy 8]`: PDF'i (taranmışsa önce okuyup) el yazısına çevirir, şüpheli okunan yerleri yazar, çıktıyı geri okuyup eksik sembol sayar. El yazısı, silme, yazma veya defter koduna dokunduysan çalıştır ve çıktıya gözle bak (`pdftoppm`).
@@ -49,12 +52,13 @@ Claude bu depoya yazamıyor: kullanıcının Claude kuruluşunda GitHub bağlant
 
 1. İçinde tek bir `handwritten-pdf/` klasörü olan temiz bir zip hazırla (`node_modules`, `dist`, `public/pdfjs`, `.goruntu` olmadan).
 2. GitHub'daki son sürümün üzerine açıp `npm ci && npm test && npm run build` ile dene. Kullanıcının yüklemesi tam olarak bunu yapar.
-3. Zip'i `handwritten-pdf-A6.zip` gibi adla kullanıcıya gönder. Kullanıcı zip'i **açmadan** https://github.com/OmerFaruk3/handwritten-pdf/upload/main sayfasına bırakır. Depodaki `.github/workflows/zip-ac.yml` görevi zip'i açar, kökteki eski dosyaları siler, `handwritten-pdf/` klasörünü yeniler. Görevin kopyası: `docs/zip-ac.yml`.
-4. Site yayında olmadığı için yanında denenebilir sürüm de ver: `npm run build && node scripts/tek-dosya.ts el-yazisi-deneme.html`. Çift tıklayınca açılan, internetsiz çalışan tek dosyadır.
+3. Zip'i `handwritten-pdf-A7.zip` gibi adla kullanıcıya gönder. Kullanıcı zip'i **açmadan** https://github.com/OmerFaruk3/handwritten-pdf/upload/main sayfasına bırakır. Depodaki `.github/workflows/zip-ac.yml` görevi zip'i açar, kökteki eski dosyaları siler, `handwritten-pdf/` klasörünü yeniler. Görevin kopyası: `docs/zip-ac.yml`.
+4. Yüklemeden sonra `yayin.yml` görevi siteyi kendiliğinden yeniler (kopyası: `docs/yayin.yml`). Zip'i açan görevin değişikliği başka görev başlatmaz, bu yüzden yayın görevi onun bitişini dinler.
+5. Yayından önce denetmek gerekirse: `node scripts/tek-dosya.ts el-yazisi-deneme.html`. Çift tıklayınca açılan tek dosyadır.
 
 A2 ve A3 yüklemelerinde klasör sürüklenince dosyalar deponun köküne düz olarak yığıldı, `handwritten-pdf/` klasörü A1'de kaldı. Bu yüzden A4'ten beri zip yükleniyor. Yeni aşamaya başlarken önce depodaki hâle bak: `handwritten-pdf/` son aşamadaysa görev çalışmıştır. Çalışmamışsa kullanıcıya görevi ekletip eklemediğini sor; en güncel kod depodaki en yeni zip'in içindedir.
 
-`.github/workflows` içindeki dosyaları görev değiştiremez; onlar GitHub'ın "yeni dosya" sayfasından eklenir (A6'da yayın dosyası da böyle).
+`.github/workflows` içindeki dosyaları görev değiştiremez; onlar GitHub'ın "yeni dosya" sayfasından eklenir (`zip-ac.yml`, `yayin.yml`).
 
 ## Denemelerden öğrenilenler
 
@@ -67,6 +71,7 @@ A2 ve A3 yüklemelerinde klasör sürüklenince dosyalar deponun köküne düz o
 - TeX ve Symbol fontlarında `phi` = ϕ, `phi1` = φ. Adobe ad listesi bunun tersini söyler.
 - `tests/fixtures/math.tex` hem `pdflatex` ile hem de `\pdfgentounicode=0` eklenerek derlenmeli; ikincisi Unicode bilgisi olmayan eski PDF'leri temsil eder. 504 sembol komutluk test dosyaları `tests/fixtures/semboller/uret.py` ile üretilir.
 - Hızlı çizilen harfte tarayıcı çok az nokta verir; `perfect-freehand` seyrek noktada köşeleri koparır. Çizgi her zaman önce `densify` ile sıklaştırılır.
+- Tarifte tek yönde aynalama yana yatık yazanın işaretini ters yöne yatırır; simetrik işaret yarım tur döndürülür (`recipes.ts` başındaki not). Yatık parantez basılı dar kutuya sıkışınca da düz çizgiye döner; `write.ts` içindeki `upright` ve `shape` bunu önler. Yerleştirmeye dokunduysan yana yatık bir alfabeyle de bak.
 - Kelime harf harf kutusuna oturtulursa basılı yazı gibi durur. Kelime tek parça yazılır: başı ve sonu basılı kelimeye uyar, harf aralıkları elin kendisinindir. Matematikte ise her sembol kendi kutusuna oturur.
 - `tests/photo.ts` doldurulmuş şablonun telefon fotoğrafını üretir (açı, kıvrım, gölge, ışık rengi, bulanıklık, gürültü, JPEG). Okuma koduna dokunduysan birkaç değişik çekimle dene ve okunan çizgilere gözle bak.
 - WhatsApp fotoğrafı 1600 piksele küçültür. Sık kare kod o boyutta okunmaz; bu yüzden temel şablonun kodu yalnızca adını (`T1`) taşır, öbürleri 125 bayta sınırlıdır.
@@ -77,6 +82,8 @@ A2 ve A3 yüklemelerinde klasör sürüklenince dosyalar deponun köküne düz o
 - Dört çizgiden oluşan ispat sonu kutusu harf değildir, sembol sayımı onu görmez; `rows.ts` içindeki `squaresOf` ayrıca izler.
 - pdf.js tuvali saydamlıksız açar. Zemini saydam çizmek için `getContext('2d')` önce bizim tarafımızdan çağrılmalı (`renderPart`), yoksa şekillerin arkası siyah kalır.
 - `tests/fixtures/iki-sutun.tex` paragrafları SIRA01, SIRA02 … ile başlar; okuma sırası testi bunları sayar.
+- Firefox kopyalanan metni harflerin konumundan kurar ve her harfi kendi eğimine göre ölçer: harf sayfaya döndürülerek yerleştirilirse kelimeler parçalanır. Eğim `write.ts` içinde harf çeşidine işlenir, sayfada yalnızca kaydırma ve daraltma vardır. Yazı boyu da 1 olmamalı (`export.ts` içindeki `SIZE`).
+- MathJax varsayılan fontunu da beraberinde getirir; `vite.config.ts` içindeki `alias` onu çıkarır.
 - MathJax 4 satır içi formülü `+`, `=` işaretlerinden ayrı SVG'lere böler; `linebreaks: { inline: false }` olmazsa formülün kalanı kaybolur.
 - MathJax `\mathcal` harflerini düz harf koduyla yazar; `tex.ts` onları çizim yolundan tanır.
 - onnxruntime-web aynı anda iki `run` çağrısını kaldırmaz; `createRun` onları sıraya koyar. Node'da çok iş parçacığı için paketin Node sürümü kullanılır.

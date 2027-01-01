@@ -25,9 +25,6 @@ export function write(piece: Piece): Written | null {
   return made && made.glyphs.length + made.rules.length > 0 && made.glyphs.every(writable) ? made : null;
 }
 
-/** Kullanıcının bakması gereken parça: yazılamadı ya da yanlış okunmuş olabilir. */
-export const isDoubtful = (piece: Piece, written: Written | null) => piece.verdict === null && (written === null || written.doubt);
-
 /** Modelin güveni bunun altındaysa parça şüphelidir. */
 const SURE = { word: 0.6, formula: 0.7 };
 

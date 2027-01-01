@@ -17,6 +17,8 @@ export interface SheetPage {
 }
 
 const name = (key: string) => PDFName.of(key);
+/** Yazı boyu. 1 olursa Firefox harfin boyunu fontun en uzun parantezinden hesaplar ve satır sonlarını kaçırır. */
+const SIZE = 10;
 /** Bir fonttaki en çok harf çeşidi. */
 const FONT_SIZE = 250;
 
@@ -105,10 +107,10 @@ function inkWriter(doc: PDFDocument) {
           if (f !== font) {
             font = f;
             fonts.add(f);
-            out.push(`/EY${f} 1 Tf`);
+            out.push(`/EY${f} ${SIZE} Tf`);
           }
           const [a, b, c, d, e, g] = item.matrix;
-          out.push(`${num(a, 3)} ${num(b, 3)} ${num(-c, 3)} ${num(-d, 3)} ${num(e, 2)} ${num(g, 2)} Tm <${hex(code, 2)}> Tj`);
+          out.push(`${[a, b, -c, -d].map((v) => num(v / SIZE, 4)).join(' ')} ${num(e, 2)} ${num(g, 2)} Tm <${hex(code, 2)}> Tj`);
         } else {
           if (inText) out.push('ET');
           inText = false;

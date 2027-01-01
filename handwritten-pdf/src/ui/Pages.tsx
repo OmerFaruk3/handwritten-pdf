@@ -5,7 +5,7 @@ import type { Texts } from '../i18n';
 import type { NotebookPage } from '../notebook/layout';
 import { PAPER, paperLines, type Paper } from '../notebook/paper';
 import { renderPage, renderPart } from '../pdf/open';
-import { isDoubtful } from '../scan/scene';
+import { isDoubtful } from '../scan/pages';
 import { height, width } from '../scene/geometry';
 import type { Spot } from './FixDialog';
 import { paintInk } from './ink-view';

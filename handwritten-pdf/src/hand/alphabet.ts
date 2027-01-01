@@ -72,6 +72,10 @@ export function reader(alphabet: Alphabet): (sym: string) => Resolved | null {
 
   function cook(recipe: string): Resolved | null {
     if (/^=\S+$/.test(recipe)) return resolve(recipe.slice(1));
+    if (/^↻\S+$/.test(recipe)) {
+      const from = resolve(recipe.slice(1));
+      return from && { ...from, samples: from.samples.map(halfTurn) };
+    }
     const [base, lines] = recipe.split(' ~ ');
     if (lines) return overlay(base!, lines);
     const parts: { from: Resolved | null; place: (d: Drawing) => Drawing }[] = [];
@@ -149,6 +153,11 @@ export function reader(alphabet: Alphabet): (sym: string) => Resolved | null {
   }
 
   return resolve;
+}
+
+function halfTurn(d: Drawing): Drawing {
+  const b = drawingBox(d);
+  return mapDrawing(d, (x, y) => [b.x0 + b.x1 - x, b.y0 + b.y1 - y]);
 }
 
 /** Çizimi verilen kutuya oturtur; sınırlar ters verilirse aynalar. Eni veya boyu olmayan çizim ortalanır. */
@@ -229,7 +238,7 @@ export function roots(sym: string): string[] {
     if (depth > 6) return [s];
     const recipe = RECIPES[s];
     if (recipe) {
-      if (/^=\S+$/.test(recipe)) return visit(recipe.slice(1), depth + 1);
+      if (/^[=↻]\S+$/.test(recipe)) return visit(recipe.slice(1), depth + 1);
       const [base, lines] = recipe.split(' ~ ');
       if (lines) return visit(base!, depth + 1);
       const parts = recipe.split(' ; ').flatMap((part) => /^(\S+)(?: -?\d+){4}$/.exec(part)?.[1] ?? []);

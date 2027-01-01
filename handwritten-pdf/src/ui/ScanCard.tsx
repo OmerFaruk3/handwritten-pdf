@@ -1,6 +1,6 @@
 import type { Doc } from '../document';
 import type { Texts } from '../i18n';
-import { isDoubtful } from '../scan/scene';
+import { isDoubtful } from '../scan/pages';
 import type { Spot } from './FixDialog';
 import type { ScanState } from './useScan';
 

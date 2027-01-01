@@ -1,12 +1,14 @@
 import type { Alphabet } from './alphabet.ts';
 import type { Drawing } from './ink.ts';
 import type { Style } from './write.ts';
+import type { Lang } from '../i18n.ts';
 import { DEFAULT_PAPER, SIZES, type Paper } from '../notebook/paper.ts';
 
 /** Alfabe bu cihazda, tarayıcının deposunda durur; her sembol ayrı kayıttır, her çizim anında yazılır. */
 const LETTER = 'el-yazisi/harf/';
 const STYLE = 'el-yazisi/ayar';
 const SHEET = 'el-yazisi/defter';
+const LANG = 'el-yazisi/dil';
 const FORMAT = 'el-yazisi-alfabe';
 
 export const DEFAULT_STYLE: Style = { mess: 0.5, pen: 0.65, ink: '#1b2f7a', seed: 1 };
@@ -93,6 +95,25 @@ export function saveLayout(layout: Layout) {
     localStorage.setItem(SHEET, JSON.stringify(layout));
   } catch {
     // Ayar saklanamazsa bir sonraki açılışta varsayılana döner.
+  }
+}
+
+/** Kullanıcının seçtiği dil; seçmediyse tarayıcınınki. */
+export function loadLang(): Lang {
+  let saved: string | null = null;
+  try {
+    saved = localStorage.getItem(LANG);
+  } catch {
+    // Depo kapalıysa tarayıcının diline bakılır.
+  }
+  return saved === 'tr' || saved === 'en' ? saved : navigator.language.startsWith('tr') ? 'tr' : 'en';
+}
+
+export function saveLang(lang: Lang) {
+  try {
+    localStorage.setItem(LANG, lang);
+  } catch {
+    // Saklanamazsa bir sonraki açılışta tarayıcının dili gelir.
   }
 }
 

@@ -1,0 +1,39 @@
+# Siteyi GitHub Pages'te yayınlar. Depodaki yeri: .github/workflows/yayin.yml
+# Zip'i açan görevin yaptığı değişiklik başka görevleri başlatmaz; bu yüzden o görevin bitişi ayrıca beklenir.
+name: Yayin
+on:
+  push:
+    branches: [main]
+    paths: ['handwritten-pdf/**', '.github/workflows/yayin.yml']
+  workflow_run:
+    workflows: ['Zip ac']
+    types: [completed]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: yayin
+jobs:
+  yayin:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.site.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: npm ci && npm test && npm run build
+        working-directory: handwritten-pdf
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: handwritten-pdf/dist
+      - id: site
+        uses: actions/deploy-pages@v5

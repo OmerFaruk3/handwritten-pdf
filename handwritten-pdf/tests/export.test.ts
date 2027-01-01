@@ -55,3 +55,17 @@ test('kopyalamaya karşı korunmuş PDF de çevrilir', async () => {
   expect(doc.pages[0]!.scene.glyphs.length).toBeGreaterThan(300);
   expect(await textOf(bytes)).toBe(letters(doc.pages[0]!.scene.glyphs.map((g) => g.sym).join('')));
 });
+
+test('kopyalanan metinde kelimeler bölünmez ve birleşmez', async () => {
+  // Firefox metni pdf.js'in bulduğu aralıklardan kurar.
+  const text = async (data: Uint8Array) => {
+    const { items } = await (await (await openPdf(data.slice(), ASSETS)).getPage(1)).getTextContent();
+    return items.map((i) => ('str' in i ? i.str + (i.hasEOL ? '\n' : '') : '')).join('');
+  };
+  const source = new Uint8Array(readFileSync('public/ornek.pdf'));
+  const { bytes } = await convert(source);
+  const words = (await text(source)).match(/\p{L}{4,}/gu)!;
+  const copied = new Set((await text(bytes)).match(/\p{L}+/gu));
+  expect(words.length).toBeGreaterThan(30);
+  expect(words.filter((w) => !copied.has(w))).toEqual([]);
+});

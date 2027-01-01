@@ -79,7 +79,9 @@ async function use(browser, url, local, [name, viewport, locale, touch]) {
   await shot('duzeltildi');
   await dialog.locator('.button').first().click();
   await dialog.waitFor({ state: 'detached' });
-  check((await page.locator('.pieces button[aria-label*="\\\\beta"]').count()) === 1, `${name}: düzeltme sayfaya geçti`);
+  // Sayfa arkada yeniden kurulur; yarım saniyeyi aşarsa kullanıcı düzeltmesi kaybolmuş sanır.
+  const placed = await page.locator('.pieces button[aria-label*="\\\\beta"]').waitFor({ timeout: 500 }).then(() => true, () => false);
+  check(placed, `${name}: düzeltme sayfaya geçti`);
 
   // Şüpheli yerlere sırayla bakar, hepsini onaylar.
   if ((await spots()) > 0) {
